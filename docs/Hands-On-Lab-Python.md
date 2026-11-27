@@ -433,6 +433,7 @@ Two RBAC facts that trip people up:
 
 | Trap | Fix |
 |---|---|
+| `azd ai agent run` fails with KeyError / empty model | `azure.yaml` passes `${AZURE_AI_MODEL_DEPLOYMENT_NAME}` from the azd environment, which is empty until you set it. The agent now falls back to `.env`; to set it for azd too: `azd env set AZURE_AI_MODEL_DEPLOYMENT_NAME gpt-5.4-mini` |
 | PowerShell says `azd` is not recognized after installing | Stale `PATH` in that terminal: reload it with the `$env:Path = ...` line in Lab 0 |
 | `403 ... does not have permissions for .../agents/write` on the first chat | Your identity needs **Foundry User** (formerly Azure AI User) on the Foundry project. Both the Responses call and `AsAIAgent` need `agents/write`, even for a local run |
 | 403 names an object id that isn't your `az login` account | `DefaultAzureCredential` picked another identity first (e.g. a VM managed identity). Set `AZURE_TOKEN_CREDENTIALS=dev` in the agent's `.env` (already in `.env.example`) |

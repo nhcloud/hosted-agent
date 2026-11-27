@@ -29,10 +29,15 @@ from agent_framework_foundry_hosting import FoundryToolbox, ResponsesHostServer
 from azure.ai.agentserver.core.storage import FoundryStateStore
 from azure.identity import DefaultAzureCredential
 from azure.identity.aio import DefaultAzureCredential as AsyncDefaultAzureCredential
-from dotenv import load_dotenv
+from dotenv import dotenv_values
 from pydantic import Field
 
-load_dotenv()
+# Fill variables from .env without overriding real values. `azd ai agent run` passes the
+# azure.yaml env block through, so an unset azd variable arrives as an EMPTY string;
+# treat empty as unset so .env still wins in that case.
+for _key, _value in dotenv_values().items():
+    if _value is not None and not os.environ.get(_key, "").strip():
+        os.environ[_key] = _value
 
 PROCESS_STARTED = datetime.now(timezone.utc).isoformat()
 

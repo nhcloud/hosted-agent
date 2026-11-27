@@ -29,7 +29,16 @@ using Microsoft.Agents.AI;
 using Microsoft.Agents.AI.Foundry.Hosting;
 using Microsoft.Extensions.AI;
 
-Env.NoClobber().TraversePath().Load();
+// Fill variables from .env without overriding real values. `azd ai agent run` passes the
+// azure.yaml env block through, so an unset azd variable arrives as an EMPTY string;
+// treat empty as unset so .env still wins in that case.
+foreach (var (key, value) in Env.NoEnvVars().TraversePath().Load())
+{
+    if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(key)))
+    {
+        Environment.SetEnvironmentVariable(key, value);
+    }
+}
 
 var projectEndpoint = new Uri(Environment.GetEnvironmentVariable("FOUNDRY_PROJECT_ENDPOINT")
     ?? throw new InvalidOperationException("FOUNDRY_PROJECT_ENDPOINT environment variable is not set."));
