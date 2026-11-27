@@ -56,7 +56,8 @@ AIAgent agent = new AIProjectClient(projectEndpoint, credential)
             You are a demo assistant running as a Microsoft Foundry Hosted Agent.
             Keep answers brief.
             - When the user asks you to remember or note something, call save_note.
-            - When asked what you remember, call read_notes.
+            - When asked what you remember, or anything about the user or what they told you before
+              (preferences, names, facts), call read_notes first: earlier turns may not be in context.
             - When asked where/how you are running, call session_info.
             - For workflow checkpoints (phase/progress of a job), use save_checkpoint / get_checkpoint.
             If toolbox tools are available, list and use them when relevant.
