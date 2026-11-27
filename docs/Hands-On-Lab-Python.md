@@ -127,7 +127,8 @@ cd python
                         # then opens an interactive chat against http://localhost:8088.
                         # Type 'exit' to quit; the agent is stopped for you.
 ./start.sh agent        # agent only (then use curl, below)
-./start.sh agent azd    # agent only, via `azd ai agent run` (Agent Inspector)
+./start.sh agent azd    # agent only, via `azd ai agent run` (Agent Inspector); syncs .env into azd first
+./start.sh azd-env      # copy .env settings into an azd environment (no provisioning)
 ./start.sh client       # client only: chat with the DEPLOYED agent (after Lab 2)
 ```
 
@@ -137,8 +138,11 @@ With azd:
 
 ```bash
 cd python
+./start.sh azd-env    # once: copies FOUNDRY_PROJECT_ENDPOINT + AZURE_AI_MODEL_DEPLOYMENT_NAME from hostedagent/.env into azd
 azd ai agent run
 ```
+
+`azd ai agent run` passes the `env:` block in `azure.yaml` to the agent, and those values come from the **azd environment**, not `.env`. `./start.sh azd-env` creates that environment (named after the agent) if there isn't one and fills it from your `.env`, so there's one source of truth and no `azd provision` needed. It never overwrites a value already in the azd environment (for example one written by `azd provision`); if the two disagree it prints a warning, and azd uses the azd value. (If you skip it, the agent still falls back to `.env`.)
 
 This builds a venv, installs dependencies, starts the app and opens the **Agent Inspector**.
 
@@ -174,9 +178,11 @@ curl -sS http://localhost:8088/readiness
 
 ## Lab 2 — Deploy and invoke (10 min)
 
+Deploy into the Foundry project and model already in your `hostedagent/.env`:
+
 ```bash
 cd python
-azd provision
+./start.sh azd-env       # skip if you already ran it in Lab 1
 azd deploy
 azd ai agent invoke "Write a haiku about deploying cloud applications."
 ```
@@ -217,7 +223,7 @@ response = openai.responses.create(input="Hello from Python")
 
 **Key takeaway:** the same code that ran on 8088 locally is now behind a dedicated endpoint with its own Entra identity. You didn't write a Dockerfile, a Bicep template, or an auth handler.
 
-**Expect a wait.** `azd provision` takes 2–5 minutes the first time. After that, `azd deploy` on its own is fast.
+**`azd provision` is optional.** You only need it if you want azd to create the Foundry project and the `gpt-5.4-mini` deployment for you (2–5 minutes the first time). With an existing project, `azd-env` + `azd deploy` is enough. If `azd deploy` asks which project to use, connect it once with `azd ai project add --project-id <project-resource-id>`; note that this writes the endpoint into `azure.yaml`.
 
 ---
 
@@ -433,7 +439,7 @@ Two RBAC facts that trip people up:
 
 | Trap | Fix |
 |---|---|
-| `azd ai agent run` fails with KeyError / empty model | `azure.yaml` passes `${AZURE_AI_MODEL_DEPLOYMENT_NAME}` from the azd environment, which is empty until you set it. The agent now falls back to `.env`; to set it for azd too: `azd env set AZURE_AI_MODEL_DEPLOYMENT_NAME gpt-5.4-mini` |
+| `azd ai agent run` fails with KeyError / empty model | `azure.yaml` passes `${AZURE_AI_MODEL_DEPLOYMENT_NAME}` from the azd environment, which is empty until set. Run `./start.sh azd-env` to copy your `.env` into azd (the agent also falls back to `.env` on its own) |
 | PowerShell says `azd` is not recognized after installing | Stale `PATH` in that terminal: reload it with the `$env:Path = ...` line in Lab 0 |
 | `403 ... does not have permissions for .../agents/write` on the first chat | Your identity needs **Foundry User** (formerly Azure AI User) on the Foundry project. Both the Responses call and `AsAIAgent` need `agents/write`, even for a local run |
 | 403 names an object id that isn't your `az login` account | `DefaultAzureCredential` picked another identity first (e.g. a VM managed identity). Set `AZURE_TOKEN_CREDENTIALS=dev` in the agent's `.env` (already in `.env.example`) |

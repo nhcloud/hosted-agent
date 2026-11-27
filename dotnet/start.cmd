@@ -3,6 +3,7 @@ rem .NET track launcher.
 rem   start.cmd                          agent + client: starts the agent in its own window on :8088,
 rem                                      waits for /readiness, then opens an interactive chat against it
 rem   start.cmd agent [azd]              agent only (Lab 1); "azd" uses azd ai agent run (Agent Inspector)
+rem   start.cmd azd-env                  copy the agent .env settings into an azd environment (no provisioning)
 rem   start.cmd client [command] [args]  client only, against the DEPLOYED agent (Labs 2, 3, 7), e.g.
 rem       start.cmd client                                   interactive chat with the deployed agent
 rem       start.cmd client invoke "Remember that my favourite colour is teal." --session demo-1
@@ -20,6 +21,7 @@ if "%MODE%"=="" goto :both
 if /i "%MODE%"=="agent"  goto :agent
 if /i "%MODE%"=="azd"    goto :agent_azd
 if /i "%MODE%"=="client" goto :client
+if /i "%MODE%"=="azd-env" goto :azd_env_only
 if /i "%MODE%"=="help"   goto :usage
 echo Unknown command "%MODE%".
 goto :usage
@@ -84,6 +86,8 @@ popd
 exit /b %RC%
 
 :agent_azd
+call :sync_azd_env
+if errorlevel 1 exit /b 1
 pushd "%ROOT%"
 azd ai agent run
 set "RC=%ERRORLEVEL%"
@@ -112,6 +116,51 @@ set "RC=%ERRORLEVEL%"
 popd
 exit /b %RC%
 
+rem ---------------------------------------------------------------- azd environment
+:azd_env_only
+call :sync_azd_env
+exit /b %ERRORLEVEL%
+
+:sync_azd_env
+rem Copies FOUNDRY_PROJECT_ENDPOINT, AZURE_AI_MODEL_DEPLOYMENT_NAME and TOOLBOX_NAME from the
+rem agent's .env into an azd environment (created if missing), so azd uses the same project and
+rem model as local runs. Values already in the azd environment are kept. `azd provision` stays optional.
+call :ensure_env "%AGENT_DIR%"
+if errorlevel 1 exit /b 1
+pushd "%ROOT%"
+if not exist ".azure\config.json" (
+  echo Creating azd environment "%AGENT_TITLE%" ...
+  azd env new %AGENT_TITLE% --no-prompt
+)
+if not exist ".azure\config.json" (
+  popd
+  exit /b 1
+)
+for /f "usebackq eol=# tokens=1,* delims==" %%a in ("%AGENT_DIR%\.env") do call :azd_env_set "%%a" "%%b"
+popd
+exit /b 0
+
+:azd_env_set
+if /i not "%~1"=="FOUNDRY_PROJECT_ENDPOINT" if /i not "%~1"=="AZURE_AI_MODEL_DEPLOYMENT_NAME" if /i not "%~1"=="TOOLBOX_NAME" exit /b 0
+if "%~2"=="" exit /b 0
+echo "%~2" | findstr /c:"<" >nul && exit /b 0
+rem Fill, don't override: an existing azd value (e.g. from `azd provision`) wins.
+set "CUR="
+azd env get-value %~1 >"%TEMP%\azd-env-value.txt" 2>nul && set /p CUR=<"%TEMP%\azd-env-value.txt"
+del "%TEMP%\azd-env-value.txt" >nul 2>&1
+if not defined CUR (
+  azd env set %~1 "%~2" >nul && echo azd env: %~1 = %~2
+  exit /b 0
+)
+if "%CUR%"=="%~2" (
+  echo azd env: %~1 already %CUR%
+  exit /b 0
+)
+echo WARNING: azd env keeps %~1=%CUR%
+echo          but .env has %~1=%~2
+echo          azd commands will use the azd value. Make them match, or use a fresh azd environment.
+exit /b 0
+
 rem ---------------------------------------------------------------- helpers
 :probe
 set "CODE=000"
@@ -135,10 +184,11 @@ exit /b 0
 
 :usage
 echo.
-echo usage: start.cmd [agent [azd] ^| client [command] [args] ^| help]
+echo usage: start.cmd [agent [azd] ^| azd-env ^| client [command] [args] ^| help]
 echo   start.cmd                       agent (new window) + interactive chat against it
 echo   start.cmd agent                 agent only, on :8088
-echo   start.cmd agent azd             agent only, via azd ai agent run
+echo   start.cmd agent azd             agent only, via azd ai agent run (syncs .env into azd first)
+echo   start.cmd azd-env               copy .env settings into an azd environment, no provisioning
 echo   start.cmd client                client only: chat with the deployed agent
 echo   start.cmd client sessions       client only: any client command (see Client\Program.cs)
 exit /b 1

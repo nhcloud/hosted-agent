@@ -3,6 +3,7 @@
 #   ./start.sh                          agent + client: starts the agent in the background on :8088,
 #                                       waits for /readiness, then opens an interactive chat against it
 #   ./start.sh agent [azd]              agent only (Lab 1); "azd" uses `azd ai agent run` (Agent Inspector)
+#   ./start.sh azd-env                  copy the agent .env settings into an azd environment (no provisioning)
 #   ./start.sh client [command] [args]  client only, against the DEPLOYED agent (Labs 2, 3, 7), e.g.
 #       ./start.sh client                                   interactive chat with the deployed agent
 #       ./start.sh client invoke "Remember that my favourite colour is teal." --session demo-1
@@ -17,10 +18,11 @@ AGENT_LOG="${TMPDIR:-/tmp}/hosted-agent-py.log"
 AGENT_PID=""
 
 usage() {
-  echo "usage: ./start.sh [agent [azd] | client [command] [args] | help]"
+  echo "usage: ./start.sh [agent [azd] | azd-env | client [command] [args] | help]"
   echo "  ./start.sh                     agent (background) + interactive chat against it"
   echo "  ./start.sh agent               agent only, on :8088"
-  echo "  ./start.sh agent azd           agent only, via azd ai agent run"
+  echo "  ./start.sh agent azd           agent only, via azd ai agent run (syncs .env into azd first)"
+  echo "  ./start.sh azd-env             copy .env settings into an azd environment, no provisioning"
   echo "  ./start.sh client              client only: chat with the deployed agent"
   echo "  ./start.sh client sessions     client only: any client.py command (see client/client.py)"
 }
@@ -46,6 +48,40 @@ ensure_venv() {
   echo "$py"
 }
 
+# Copies FOUNDRY_PROJECT_ENDPOINT, AZURE_AI_MODEL_DEPLOYMENT_NAME and TOOLBOX_NAME from the
+# agent's .env into an azd environment (created if missing), so azd uses the same project and
+# model as local runs. Values already in the azd environment are kept. `azd provision` stays optional.
+sync_azd_env() {
+  ensure_env "$AGENT_DIR" || return 1
+  cd "$ROOT"
+  if [[ ! -f .azure/config.json ]]; then
+    echo "Creating azd environment \"hosted-agent-py\" ..."
+    azd env new hosted-agent-py --no-prompt
+  fi
+  local key value cur
+  while IFS='=' read -r key value || [[ -n "$key" ]]; do
+    key="${key//[$'\r\t ']/}"
+    value="${value%$'\r'}"; value="${value%\"}"; value="${value#\"}"
+    case "$key" in
+      FOUNDRY_PROJECT_ENDPOINT|AZURE_AI_MODEL_DEPLOYMENT_NAME|TOOLBOX_NAME)
+        [[ -z "$value" || "$value" == *"<"* ]] && continue
+        # Fill, don't override: an existing azd value (e.g. from `azd provision`) wins.
+        cur="$(azd env get-value "$key" 2>/dev/null)" || cur=""
+        if [[ -z "$cur" ]]; then
+          azd env set "$key" "$value" >/dev/null
+          echo "azd env: $key = $value"
+        elif [[ "$cur" == "$value" ]]; then
+          echo "azd env: $key already $cur"
+        else
+          echo "WARNING: azd env keeps $key=$cur" >&2
+          echo "         but .env has $key=$value" >&2
+          echo "         azd commands will use the azd value. Make them match, or use a fresh azd environment." >&2
+        fi ;;
+    esac
+  done < "$AGENT_DIR/.env"
+  return 0
+}
+
 ready() {
   [[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8088/readiness 2>/dev/null || true)" == "200" ]]
 }
@@ -65,6 +101,7 @@ stop_agent() {
 
 run_agent() {
   if [[ "${1:-}" == "azd" ]]; then
+    sync_azd_env || exit 1
     cd "$ROOT"
     exec azd ai agent run
   fi
@@ -124,6 +161,7 @@ case "$mode" in
   "")     run_both ;;
   agent)  run_agent "$@" ;;
   azd)    run_agent azd ;;
+  azd-env) sync_azd_env ;;
   client) run_client "$@" ;;
   help|-h|--help) usage ;;
   *) echo "Unknown command \"$mode\"." >&2; usage; exit 1 ;;

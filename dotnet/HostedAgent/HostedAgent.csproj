@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <!-- Foundry's hosted code runtime is dotnet_10, so the agent targets net10.0. -->
@@ -7,6 +7,7 @@
     <AssemblyName>hosted-agent</AssemblyName>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <UserSecretsId>b9a1b3af-d881-4915-a13a-42a05c4bb770</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

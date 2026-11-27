@@ -48,6 +48,7 @@ On first run the script creates `.env` from `.env.example` and stops so you can 
 |---|---|
 | `start` | **Agent + client.** Starts the agent on :8088, waits for `/readiness`, then opens an interactive chat against it. `exit` stops both. |
 | `start agent [azd]` | Agent only. Add `azd` to run it through `azd ai agent run`. |
+| `start azd-env` | Copies the endpoint and model from the agent's `.env` into an azd environment, so `azd ai agent run` / `azd deploy` use the same settings. No `azd provision` needed for an existing project. |
 | `start client [command]` | Client only, against the **deployed** agent. Add `--local` to target :8088 instead. |
 
 ## Repo layout
