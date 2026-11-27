@@ -1,17 +1,16 @@
 # From Container to Conversation — Hosted Agents demo (Python + .NET)
 
-Working code for the hands-on labs and the talk deck
-[docs/From-Container-to-Conversation.pptx](docs/From-Container-to-Conversation.pptx).
+Working code for the hands-on labs of the talk *From Container to Conversation* on Microsoft Foundry Hosted Agents.
 
-## Pick your track
+## Start here
 
-The step-by-step labs live in `docs/`, one self-contained file per language:
-
-| You are a… | Follow |
+| Step | Material |
 |---|---|
-| Python developer | [docs/Hands-On-Lab-Python.md](docs/Hands-On-Lab-Python.md) |
-| .NET developer | [docs/Hands-On-Lab-DotNet.md](docs/Hands-On-Lab-DotNet.md) |
-| Presenter | [docs/Hands-On-Lab.md](docs/Hands-On-Lab.md) (overview, 45-minute running order, sources) |
+| 1. Watch or read the talk | [Slide deck (PDF)](docs/From-Container-to-Conversation.pdf) |
+| 2. Do the labs for your language | [Python lab](docs/Hands-On-Lab-Python.md) · [.NET lab](docs/Hands-On-Lab-DotNet.md) |
+| 3. Check what you learned | [Knowledge check](docs/Knowledge-Check.md): 10 multiple-choice questions, answer key at the end |
+
+[docs/Hands-On-Lab.md](docs/Hands-On-Lab.md) gives an overview of all seven labs, with timings and source links.
 
 ## What's here
 
@@ -54,7 +53,12 @@ On first run the script creates `.env` from `.env.example` and stops so you can 
 ## Repo layout
 
 ```
-docs/                         talk deck, lab overview, Python lab, .NET lab
+docs/
+  From-Container-to-Conversation.pdf   talk deck
+  Hands-On-Lab.md                      lab overview: lab list, timings, sources
+  Hands-On-Lab-Python.md               Python track
+  Hands-On-Lab-DotNet.md               .NET track
+  Knowledge-Check.md                   10-question quiz with answer key
 python/
   start.sh / start.cmd        start | start agent [azd] | start client [command] [args]
   azure.yaml                  azd project (code deploy, python_3_13)

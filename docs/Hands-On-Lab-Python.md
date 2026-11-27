@@ -18,7 +18,7 @@ All paths below are relative to the repo root. Commands were checked against Mic
 
 ---
 
-## Lab 0 — Set up once (30 min, do this days before)
+## Lab 0 — Set up once (30 min, do this before the other labs)
 
 **Tools**
 
@@ -148,7 +148,7 @@ curl -sS -H "Content-Type: application/json" -X POST http://localhost:8088/respo
 curl -sS http://localhost:8088/readiness
 ```
 
-**What to say:** this is the whole container contract: port 8088, a `/responses` route, and a `/readiness` route the protocol library gives you for free. There's nothing Foundry-specific in the code yet.
+**Key takeaway:** this is the whole container contract: port 8088, a `/responses` route, and a `/readiness` route the protocol library gives you for free. There's nothing Foundry-specific in the code yet.
 
 **If it fails:** "Connection refused" means something else owns 8088. Check with `lsof -i :8088`, or on Windows `netstat -ano | findstr 8088`.
 
@@ -197,13 +197,13 @@ openai = project.get_openai_client(agent_name="hosted-agent-py")   # needs allow
 response = openai.responses.create(input="Hello from Python")
 ```
 
-**What to say:** the same code that ran on 8088 locally is now behind a dedicated endpoint with its own Entra identity. You didn't write a Dockerfile, a Bicep template, or an auth handler.
+**Key takeaway:** the same code that ran on 8088 locally is now behind a dedicated endpoint with its own Entra identity. You didn't write a Dockerfile, a Bicep template, or an auth handler.
 
-**Practice the pause.** Provisioning takes 2–5 minutes. Pre-provision and re-run `azd deploy` live (that part is fast).
+**Expect a wait.** `azd provision` takes 2–5 minutes the first time. After that, `azd deploy` on its own is fast.
 
 ---
 
-## Lab 3 — Make sessions visible (8 min) ← *the money demo*
+## Lab 3 — Make sessions visible (8 min)
 
 The agent has three tools that make the session visible:
 
@@ -243,7 +243,7 @@ export FOUNDRY_PROJECT_ENDPOINT="https://<account>.services.ai.azure.com/api/pro
 ./scripts/sessions.sh stop hosted-agent-py demo-1
 ```
 
-**The point to make out loud:** stop ≠ delete. `:stop` keeps the filesystem and the session can be resumed; `DELETE` terminates the sandbox. Billing stops when compute stops, which is the bridge into the cost conversation.
+**Key takeaway:** stop ≠ delete. `:stop` keeps the filesystem and the session can be resumed; `DELETE` terminates the sandbox. Billing stops when compute stops. Lab 4 builds on that.
 
 ---
 
@@ -263,7 +263,7 @@ sessionConfiguration:
 
 > Values above 3,600 need azd extension 1.0.0-beta.19+ (already required in `azure.yaml`).
 
-**What to say:** you're billed for allocation, not utilization, and idle time before suspension is billed too. So the idle timeout is a real money dial: 2 minutes minimises paid idle compute, 4 hours minimises cold starts.
+**Key takeaway:** you're billed for allocation, not utilization, and idle time before suspension is billed too. So the idle timeout is a real money dial: 2 minutes minimises paid idle compute, 4 hours minimises cold starts.
 
 ---
 
@@ -291,9 +291,9 @@ azd ai agent invoke "Save a checkpoint for thread-42 with phase awaiting-approva
 azd ai agent invoke "What is the checkpoint for thread-42?"
 ```
 
-Limits worth saying out loud: 1 MB per item, 30-day idle expiry by default, and ETag `If-Match` for read-modify-write.
+Limits to know: 1 MB per item, 30-day idle expiry by default, and ETag `If-Match` for read-modify-write.
 
-> ⚠ **Must run deployed, not local.** Locally, the SDK silently uses a local fallback store with no user isolation, so the demo will behave differently.
+> ⚠ **Must run deployed, not local.** Locally, the SDK silently uses a local fallback store with no user isolation, so the lab will behave differently.
 
 ---
 
@@ -317,7 +317,7 @@ azd ai agent run
 azd ai agent invoke --local "List the tools you can use and briefly describe each one."
 ```
 
-That invoke line is a great demo prompt: the agent lists its own tools.
+The agent answers by listing its own tools, which confirms the toolbox is attached.
 
 In `main.py` the toolbox is one more tool next to the local ones:
 
@@ -401,15 +401,13 @@ Two RBAC facts that trip people up:
 
 ---
 
-## Before you walk on stage
+## Checklist
 
 - [ ] `azd auth login` **and** `az login` both fresh (tokens expire)
-- [ ] Project pre-provisioned, so you only run `azd deploy` live
-- [ ] A **second agent already deployed and warm** as the fallback for Lab 3
 - [ ] `PYTHONNOUSERSITE=1` set in `azure.yaml` *and* your VS Code launch config
 - [ ] `.venv` activated in both terminals (agent and client)
 - [ ] Nothing else holding port 8088
-- [ ] `azd down` ready afterwards. **It deletes the whole resource group** if `azd` created the project.
+- [ ] Clean up with `azd down` when you're finished. **It deletes the whole resource group** if `azd` created the project.
 
 ---
 
@@ -428,6 +426,6 @@ Two RBAC facts that trip people up:
 | `session_quota_exceeded` / `regional_session_quota_exceeded` (429) | You hit the 1,000/2,000 concurrent-session cap |
 | `subnet_exhausted` (429) | Delegated subnet too small: `/24` recommended, `/27` minimum |
 | Agent works, then loses storage access after publishing | Publishing mints a **new** identity; reassign every role |
-| Memory snapshots demo behaves oddly | It's preview, and `$HOME` doesn't survive suspend; don't demo it |
+| Memory snapshots behave oddly | It's preview, and `$HOME` doesn't survive suspend; don't rely on it |
 
 Sources and running order: see [Hands-On-Lab.md](Hands-On-Lab.md).

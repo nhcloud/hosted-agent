@@ -19,7 +19,7 @@ All paths below are relative to the repo root. Commands were checked against Mic
 
 ---
 
-## Lab 0 — Set up once (30 min, do this days before)
+## Lab 0 — Set up once (30 min, do this before the other labs)
 
 **Tools**
 
@@ -144,7 +144,7 @@ curl -sS http://localhost:8088/readiness
 
 PowerShell users: use `curl.exe` (not the `curl` alias), or use `Invoke-RestMethod`.
 
-**What to say:** this is the whole container contract: port 8088, a `/responses` route, and a `/readiness` route the protocol library gives you for free. There's nothing Foundry-specific in the code yet.
+**Key takeaway:** this is the whole container contract: port 8088, a `/responses` route, and a `/readiness` route the protocol library gives you for free. There's nothing Foundry-specific in the code yet.
 
 **If it fails:** "Connection refused" means something else owns 8088. Check with `netstat -ano | findstr 8088`, or on macOS/Linux `lsof -i :8088`.
 
@@ -196,13 +196,13 @@ ResponseResult result = await responses.CreateResponseAsync(options);
 Console.WriteLine(result.GetOutputText());
 ```
 
-**What to say:** the same code that ran on 8088 locally is now behind a dedicated endpoint with its own Entra identity. You didn't write a Dockerfile, a Bicep template, or an auth handler.
+**Key takeaway:** the same code that ran on 8088 locally is now behind a dedicated endpoint with its own Entra identity. You didn't write a Dockerfile, a Bicep template, or an auth handler.
 
-**Practice the pause.** Provisioning takes 2–5 minutes. Pre-provision and re-run `azd deploy` live (that part is fast).
+**Expect a wait.** `azd provision` takes 2–5 minutes the first time. After that, `azd deploy` on its own is fast.
 
 ---
 
-## Lab 3 — Make sessions visible (8 min) ← *the money demo*
+## Lab 3 — Make sessions visible (8 min)
 
 The agent has three tools that make the session visible:
 
@@ -234,7 +234,7 @@ dotnet run -- delete demo-1
 | `stop` | `project.AgentAdministrationClient.StopSessionAsync(agentName, sessionId)` |
 | `delete` | `project.AgentAdministrationClient.DeleteSessionAsync(agentName, sessionId)` |
 
-> ⚠ `StopSession` was seen to throw at runtime in `Azure.AI.Projects.Agents 2.1.0-beta.4`. This repo uses **3.0.0**. Rehearse the stop once against your project. If it misbehaves on stage, use the Azure CLI fallback below.
+> ⚠ `StopSession` was seen to throw at runtime in `Azure.AI.Projects.Agents 2.1.0-beta.4`. This repo uses **3.0.0**. If the stop misbehaves against your project, use the Azure CLI fallback below.
 
 **Fallback with only the Azure CLI (PowerShell):**
 
@@ -246,7 +246,7 @@ $env:FOUNDRY_PROJECT_ENDPOINT = "https://<account>.services.ai.azure.com/api/pro
 
 (bash: `./scripts/sessions.sh list hosted-agent-dotnet`)
 
-**The point to make out loud:** stop ≠ delete. `:stop` keeps the filesystem and the session can be resumed; `DELETE` terminates the sandbox. Billing stops when compute stops, which is the bridge into the cost conversation.
+**Key takeaway:** stop ≠ delete. `:stop` keeps the filesystem and the session can be resumed; `DELETE` terminates the sandbox. Billing stops when compute stops. Lab 4 builds on that.
 
 ---
 
@@ -268,7 +268,7 @@ sessionConfiguration:
 
 If you create versions from code instead (Lab 7), the same setting is `HostedAgentDefinition.SessionConfiguration`.
 
-**What to say:** you're billed for allocation, not utilization, and idle time before suspension is billed too. So the idle timeout is a real money dial: 2 minutes minimises paid idle compute, 4 hours minimises cold starts.
+**Key takeaway:** you're billed for allocation, not utilization, and idle time before suspension is billed too. So the idle timeout is a real money dial: 2 minutes minimises paid idle compute, 4 hours minimises cold starts.
 
 ---
 
@@ -299,9 +299,9 @@ azd ai agent invoke "Save a checkpoint for thread-42 with phase awaiting-approva
 azd ai agent invoke "What is the checkpoint for thread-42?"
 ```
 
-Limits worth saying out loud: 1 MB per item, 30-day idle expiry by default, and ETag `If-Match` for read-modify-write (pass the item's `Etag` as `ifMatch`).
+Limits to know: 1 MB per item, 30-day idle expiry by default, and ETag `If-Match` for read-modify-write (pass the item's `Etag` as `ifMatch`).
 
-> ⚠ **Must run deployed, not local.** Locally, the SDK silently uses a local fallback store with no user isolation, so the demo will behave differently.
+> ⚠ **Must run deployed, not local.** Locally, the SDK silently uses a local fallback store with no user isolation, so the lab will behave differently.
 
 ---
 
@@ -325,7 +325,7 @@ azd ai agent run
 azd ai agent invoke --local "List the tools you can use and briefly describe each one."
 ```
 
-That invoke line is a great demo prompt: the agent lists its own tools.
+The agent answers by listing its own tools, which confirms the toolbox is attached.
 
 In `Program.cs` the hosting layer connects to the toolbox at startup and injects its tools into every request. Tool calls are brokered by Foundry; the agent doesn't execute them locally.
 
@@ -394,15 +394,12 @@ Two RBAC facts that trip people up:
 
 ---
 
-## Before you walk on stage
+## Checklist
 
 - [ ] `azd auth login` **and** `az login` both fresh (tokens expire)
-- [ ] Project pre-provisioned, so you only run `azd deploy` live
-- [ ] A **second agent already deployed and warm** as the fallback for Lab 3
-- [ ] `dotnet build HostedAgent.slnx` done beforehand, so the first `dotnet run` isn't slow on stage
-- [ ] `dotnet run -- stop <id>` rehearsed once against your project
+- [ ] `dotnet build HostedAgent.slnx` done once, so the first `dotnet run` isn't slow
 - [ ] Nothing else holding port 8088
-- [ ] `azd down` ready afterwards. **It deletes the whole resource group** if `azd` created the project.
+- [ ] Clean up with `azd down` when you're finished. **It deletes the whole resource group** if `azd` created the project.
 
 ---
 
@@ -422,6 +419,6 @@ Two RBAC facts that trip people up:
 | `session_quota_exceeded` / `regional_session_quota_exceeded` (429) | You hit the 1,000/2,000 concurrent-session cap |
 | `subnet_exhausted` (429) | Delegated subnet too small: `/24` recommended, `/27` minimum |
 | Agent works, then loses storage access after publishing | Publishing mints a **new** identity; reassign every role |
-| Memory snapshots demo behaves oddly | It's preview, and `$HOME` doesn't survive suspend; don't demo it |
+| Memory snapshots behave oddly | It's preview, and `$HOME` doesn't survive suspend; don't rely on it |
 
 Sources and running order: see [Hands-On-Lab.md](Hands-On-Lab.md).
