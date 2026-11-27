@@ -1,0 +1,7 @@
+# Code-only deploy expects a dependency manifest at the project root.
+# Mirrors pyproject.toml for pip users.
+agent-framework-foundry==1.16.2
+agent-framework-foundry-hosting==1.0.0b261112
+azure-ai-agentserver-core==2.3.0
+azure-identity>=1.27.0
+python-dotenv>=1.2.4

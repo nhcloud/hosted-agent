@@ -1,0 +1,6 @@
+Write a haiku about deploying cloud applications.
+Remember that my favourite colour is teal.
+What do you remember?
+Where are you running right now?
+Save a checkpoint for thread-42 with phase awaiting-approval.
+List the tools you can use and briefly describe each one.

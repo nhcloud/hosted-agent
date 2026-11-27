@@ -1,0 +1,433 @@
+# Hands-on lab (Python) — From Container to Conversation
+
+The Python track for the Foundry Hosted Agents labs. The .NET developer track is in [Hands-On-Lab-DotNet.md](Hands-On-Lab-DotNet.md).
+
+Seven labs: about 2 hours the first time, about 25 minutes once you know them. Labs 1–4 are the core; 5–7 are optional depth.
+
+| | |
+|---|---|
+| Your agent | [python/hostedagent/main.py](../python/hostedagent/main.py) |
+| Your lab CLI | [python/client/client.py](../python/client/client.py) |
+| Your azd project | [python/azure.yaml](../python/azure.yaml) |
+| Agent name | `hosted-agent-py` |
+| Runtime | Python 3.13 (`python_3_13`) |
+| Framework | Microsoft Agent Framework: `agent-framework-foundry 1.16.2`, `agent-framework-foundry-hosting 1.0.0b261112` |
+| Management SDK | `azure-ai-projects 2.11.0`, `azure-ai-agentserver-core 2.3.0` (state store) |
+
+All paths below are relative to the repo root. Commands were checked against Microsoft Learn and the SDKs on 26 Nov 2026.
+
+---
+
+## Lab 0 — Set up once (30 min, do this days before)
+
+**Tools**
+
+```bash
+# Foundry Dev Pack installs azd + az
+azd version        # must be >= 1.36.0 (the quickstart prose says 1.27.1; trust the higher number)
+az version         # >= 2.80
+python --version   # 3.13+
+```
+
+**Authenticate both CLIs.** Skipping one is the #1 cause of a confusing failure later:
+
+```bash
+azd auth login
+az login
+```
+
+**Azure prerequisites**
+
+- An existing Foundry project → you need **Foundry Project Manager** at project scope.
+- Creating a new project → you need **Owner** at resource group scope.
+- A deployed chat model in that project. `python/azure.yaml` deploys `gpt-5.4-mini`.
+- Application Insights connected to the project.
+- For local runs, your own identity needs **Foundry User** on the project so `DefaultAzureCredential` can call the model.
+
+> **No credentials in `.env` by default.** `DefaultAzureCredential` signs in as you via `az login` / `azd auth login` locally. Hosted, the agent signs in as its own Entra agent identity. For CI or headless use, set `AZURE_TENANT_ID` / `AZURE_CLIENT_ID` / `AZURE_CLIENT_SECRET` (a service principal) in the **client's** `.env`. Never put them in `azure.yaml`.
+
+> **Role rename:** Foundry User / Owner / Account Owner / Project Manager were formerly Azure AI User / Owner / Account Owner / Project Manager. Role IDs didn't change.
+
+**Python environment**
+
+```bash
+cd python/hostedagent
+python -m venv .venv
+source .venv/bin/activate            # Windows: .venv\Scripts\activate
+pip install -r requirements.txt      # Agent Framework + hosting + state store
+
+cd ../../client
+pip install -r requirements.txt      # azure-ai-projects for the lab CLI
+```
+
+Set `PYTHONNOUSERSITE=1` in your VS Code launch config too. It's already in `python/azure.yaml` and the Dockerfile.
+
+**Region.** Concurrent-session quota is 2,000 in Canada Central, East US 2, Japan East, North Central US, South Africa North, Southeast Asia and Sweden Central, and 1,000 everywhere else.
+
+---
+
+## Lab 1 — Run an agent locally (10 min)
+
+The goal: prove the container contract before any cloud is involved.
+
+### 1a. Create the project (optional — the repo already has it)
+
+To show scaffolding from scratch, run this in an empty folder:
+
+```bash
+mkdir foundry-lab-py && cd foundry-lab-py
+
+azd ai agent init \
+  --template "https://github.com/microsoft-foundry/foundry-samples/blob/main/samples/python/hosted-agents/agent-framework/responses/01-basic/azure.yaml" \
+  --deploy-mode code \
+  --src .
+```
+
+Note that the template URL is a **blob link to `azure.yaml`**, not the repo root.
+
+Before running, confirm `azure.yaml` has this under the agent service. Python will fail without it:
+
+```yaml
+env:
+  PYTHONNOUSERSITE: "1"
+```
+
+### 1b. Configure
+
+```bash
+cd python/hostedagent
+cp .env.example .env     # set FOUNDRY_PROJECT_ENDPOINT and AZURE_AI_MODEL_DEPLOYMENT_NAME
+```
+
+### 1c. Run
+
+Quickest: use the start script (`./start.sh`, or `start.cmd` on Windows). On first run it creates `.env` from `.env.example` and stops so you can fill it in. It builds the venvs, installs dependencies and sets `PYTHONNOUSERSITE=1` for you.
+
+```bash
+cd python
+./start.sh              # agent + client: starts the agent in the background, waits for /readiness,
+                        # then opens an interactive chat against http://localhost:8088.
+                        # Type 'exit' to quit; the agent is stopped for you.
+./start.sh agent        # agent only (then use curl, below)
+./start.sh agent azd    # agent only, via `azd ai agent run` (Agent Inspector)
+./start.sh client       # client only: chat with the DEPLOYED agent (after Lab 2)
+```
+
+In the chat, try "Remember that my favourite colour is teal." then "Where are you running?".
+
+With azd:
+
+```bash
+cd python
+azd ai agent run
+```
+
+This builds a venv, installs dependencies, starts the app and opens the **Agent Inspector**.
+
+Or directly:
+
+```bash
+cd python/hostedagent
+PYTHONNOUSERSITE=1 python main.py
+```
+
+Either way the agent listens on `http://localhost:8088/`. The line that makes it a hosted agent is:
+
+```python
+ResponsesHostServer(agent).run()   # port 8088, POST /responses, GET /readiness
+```
+
+### 1d. Prove the contract by hand
+
+In a second terminal:
+
+```bash
+curl -sS -H "Content-Type: application/json" -X POST http://localhost:8088/responses \
+  -d '{"input": "Write a haiku about deploying cloud applications.", "stream": false}'
+
+curl -sS http://localhost:8088/readiness
+```
+
+**What to say:** this is the whole container contract: port 8088, a `/responses` route, and a `/readiness` route the protocol library gives you for free. There's nothing Foundry-specific in the code yet.
+
+**If it fails:** "Connection refused" means something else owns 8088. Check with `lsof -i :8088`, or on Windows `netstat -ano | findstr 8088`.
+
+---
+
+## Lab 2 — Deploy and invoke (10 min)
+
+```bash
+cd python
+azd provision
+azd deploy
+azd ai agent invoke "Write a haiku about deploying cloud applications."
+```
+
+`azd deploy` zips the source (`main.py`, `pyproject.toml`, `uv.lock`, `requirements.txt`), uploads it, and Foundry builds the image remotely. There's no Dockerfile and no ACR push.
+
+Watch it come up:
+
+```bash
+azd ai agent show --output table
+azd ai agent monitor --follow
+```
+
+**Call it from code:**
+
+```bash
+cd python/client
+cp .env.example .env     # set FOUNDRY_PROJECT_ENDPOINT; AGENT_NAME is already hosted-agent-py
+python client.py invoke "Hello from Python"
+```
+
+Or from `python/` with the start script (creates `.env` and the client venv on first run). Every client command in Labs 3 and 7 works the same way:
+
+```bash
+cd python
+./start.sh client                                # interactive chat; prints its session id
+./start.sh client invoke "Hello from Python"     # Windows: start.cmd client ...
+./start.sh client sessions
+```
+
+Under the hood:
+
+```python
+project = AIProjectClient(endpoint=..., credential=DefaultAzureCredential(), allow_preview=True)
+openai = project.get_openai_client(agent_name="hosted-agent-py")   # needs allow_preview=True
+response = openai.responses.create(input="Hello from Python")
+```
+
+**What to say:** the same code that ran on 8088 locally is now behind a dedicated endpoint with its own Entra identity. You didn't write a Dockerfile, a Bicep template, or an auth handler.
+
+**Practice the pause.** Provisioning takes 2–5 minutes. Pre-provision and re-run `azd deploy` live (that part is fast).
+
+---
+
+## Lab 3 — Make sessions visible (8 min) ← *the money demo*
+
+The agent has three tools that make the session visible:
+
+- `save_note` writes to `$HOME`.
+- `read_notes` reads it back.
+- `session_info` reports the hostname and process start time.
+
+```bash
+cd python/client
+
+# 1. Turn 1 on a named session: saves a note, reports its compute
+python client.py invoke "Remember: the demo password is swordfish. Then tell me where you are running." --session demo-1
+
+# 2. List sessions, then stop this one
+python client.py sessions
+python client.py stop demo-1
+
+# 3. Same session ID again: new hostname/start time, but the note is still there
+python client.py invoke "What do you remember, and where are you running now?" --session demo-1
+
+# 4. Clean up: terminates the sandbox for good
+python client.py delete demo-1
+```
+
+| CLI command | SDK call |
+|---|---|
+| `invoke --session` | `openai.responses.create(input=..., extra_body={"agent_session_id": "demo-1"})` |
+| `sessions` | `project.agents.list_sessions(agent_name)` |
+| `stop` | `project.agents.stop_session(agent_name, session_id)` |
+| `delete` | `project.agents.delete_session(agent_name, session_id)` |
+
+**Fallback with only the Azure CLI:**
+
+```bash
+export FOUNDRY_PROJECT_ENDPOINT="https://<account>.services.ai.azure.com/api/projects/<project>"
+./scripts/sessions.sh list hosted-agent-py
+./scripts/sessions.sh stop hosted-agent-py demo-1
+```
+
+**The point to make out loud:** stop ≠ delete. `:stop` keeps the filesystem and the session can be resumed; `DELETE` terminates the sandbox. Billing stops when compute stops, which is the bridge into the cost conversation.
+
+---
+
+## Lab 4 — Right-size from evidence (7 min)
+
+1. Open the linked Application Insights → **Investigate → Performance**.
+2. Show CPU, available memory, request rate, and average duration.
+3. Compare them against `container.resources` in `python/azure.yaml`.
+4. Change `cpu` / `memory` → `azd deploy` → **new version**. Memory is always 2 GiB per vCPU.
+
+The idle timeout is commented out in `python/azure.yaml`, under the agent service:
+
+```yaml
+sessionConfiguration:
+  idleTimeoutSeconds: 14400   # 4 hours, the maximum. Default is 900 (15 min)
+```
+
+> Values above 3,600 need azd extension 1.0.0-beta.19+ (already required in `azure.yaml`).
+
+**What to say:** you're billed for allocation, not utilization, and idle time before suspension is billed too. So the idle timeout is a real money dial: 2 minutes minimises paid idle compute, 4 hours minimises cold starts.
+
+---
+
+## Lab 5 — Durable state (10 min, optional depth)
+
+The answer to "where does my framework checkpoint live when the container dies?" The agent's `save_checkpoint` / `get_checkpoint` tools use the Foundry state store:
+
+```python
+from azure.ai.agentserver.core.storage import FoundryStateStore
+from azure.identity.aio import DefaultAzureCredential
+
+store = await FoundryStateStore.get_or_create(
+    "checkpoints", credential=DefaultAzureCredential(), user_isolation=True)
+await store.set_item("thread-42", {"phase": "awaiting-approval"}, tags={"source": "demo"})
+item = await store.get_item("thread-42")     # .key / .value / .etag
+```
+
+> **Correction:** `tags` is a **mapping** (`{"k": "v"}`), not a list like `["demo"]`.
+
+Try it against the **deployed** agent:
+
+```bash
+cd python
+azd ai agent invoke "Save a checkpoint for thread-42 with phase awaiting-approval."
+azd ai agent invoke "What is the checkpoint for thread-42?"
+```
+
+Limits worth saying out loud: 1 MB per item, 30-day idle expiry by default, and ETag `If-Match` for read-modify-write.
+
+> ⚠ **Must run deployed, not local.** Locally, the SDK silently uses a local fallback store with no user isolation, so the demo will behave differently.
+
+---
+
+## Lab 6 — Toolbox (10 min, optional depth)
+
+```bash
+cd python
+azd ai toolbox show <toolbox-name> --output json
+azd env set TOOLBOX_NAME <toolbox-name>
+```
+
+Then either:
+
+- add `TOOLBOX_NAME=<toolbox-name>` to `python/hostedagent/.env` (local), or
+- uncomment `TOOLBOX_NAME: ${TOOLBOX_NAME}` under `env:` in `python/azure.yaml` (deploy).
+
+Then run:
+
+```bash
+azd ai agent run
+azd ai agent invoke --local "List the tools you can use and briefly describe each one."
+```
+
+That invoke line is a great demo prompt: the agent lists its own tools.
+
+In `main.py` the toolbox is one more tool next to the local ones:
+
+```python
+from agent_framework_foundry_hosting import FoundryToolbox
+
+if os.environ.get("TOOLBOX_NAME") or os.environ.get("TOOLBOX_ENDPOINT"):
+    tools.append(FoundryToolbox(credential))   # resolves FOUNDRY_PROJECT_ENDPOINT + TOOLBOX_NAME
+```
+
+The toolbox MCP endpoint is:
+
+```
+https://<account>.services.ai.azure.com/api/projects/<project>/toolboxes/<toolbox>/mcp?api-version=v1
+```
+
+The agent authenticates with its own Entra identity (scope `https://ai.azure.com/.default`). Downstream API keys live on the project connection, never in agent code. That's the governance point.
+
+**LangGraph alternative** (not used in this repo):
+
+```bash
+pip install "langchain-azure-ai[hosting]>=1.2.8"
+```
+
+```python
+from langchain_azure_ai.tools import AzureAIProjectToolbox
+
+toolbox = AzureAIProjectToolbox(toolbox_name="<toolbox-name>")
+tools = await toolbox.get_tools()
+```
+
+Sample: `samples/python/hosted-agents/agent-framework/responses/04-foundry-toolbox`
+
+---
+
+## Lab 7 — Container-image path (15 min, only if asked)
+
+Labs 1–2 use source deploy. Use this lab if someone asks, "but what about my own base image?"
+
+```bash
+cd python/hostedagent
+docker build --platform linux/amd64 -t <registry>.azurecr.io/hosted-agent-py:v1 .
+az acr login --name <registry>
+docker push <registry>.azurecr.io/hosted-agent-py:v1
+```
+
+The Dockerfile is `python:3.13-slim`, sets `PYTHONNOUSERSITE=1`, precompiles bytecode and exposes 8088.
+
+Create a version that points at the image, then poll until it's `active`:
+
+```bash
+cd python/client
+python client.py create-version <registry>.azurecr.io/hosted-agent-py:v1
+python client.py version <n>
+```
+
+What it runs:
+
+```python
+agent = project.agents.create_version(
+    agent_name="hosted-agent-py",
+    definition=HostedAgentDefinition(
+        protocol_versions=[ProtocolVersionRecord(
+            protocol=AgentEndpointProtocol.RESPONSES, version="2.0.0")],
+        cpu="1",
+        memory="2Gi",
+        container_configuration=ContainerConfiguration(
+            image="<registry>.azurecr.io/hosted-agent-py:v1"),
+        environment_variables={
+            "AZURE_AI_MODEL_DEPLOYMENT_NAME": "gpt-5.4-mini",
+            "PYTHONNOUSERSITE": "1",
+        },
+    ),
+)
+```
+
+Two RBAC facts that trip people up:
+
+- **You** need `Container Registry Repository Writer` / `AcrPush` to push.
+- The **project managed identity** needs `Container Registry Repository Reader` to pull.
+
+---
+
+## Before you walk on stage
+
+- [ ] `azd auth login` **and** `az login` both fresh (tokens expire)
+- [ ] Project pre-provisioned, so you only run `azd deploy` live
+- [ ] A **second agent already deployed and warm** as the fallback for Lab 3
+- [ ] `PYTHONNOUSERSITE=1` set in `azure.yaml` *and* your VS Code launch config
+- [ ] `.venv` activated in both terminals (agent and client)
+- [ ] Nothing else holding port 8088
+- [ ] `azd down` ready afterwards. **It deletes the whole resource group** if `azd` created the project.
+
+---
+
+## Known traps (Python)
+
+| Trap | Fix |
+|---|---|
+| `403 ... does not have permissions for .../agents/write` on the first chat | Your identity needs **Foundry User** (formerly Azure AI User) on the Foundry project. Both the Responses call and `AsAIAgent` need `agents/write`, even for a local run |
+| 403 names an object id that isn't your `az login` account | `DefaultAzureCredential` picked another identity first (e.g. a VM managed identity). Set `AZURE_TOKEN_CREDENTIALS=dev` in the agent's `.env` (already in `.env.example`) |
+| Python app won't start | `PYTHONNOUSERSITE=1` missing |
+| Quickstart Python script deletes its own version in a `finally` block | Use the `azd` path or `client.py create-version` (no `finally`) |
+| `set_item(..., tags=["demo"])` fails | `tags` is a mapping: `tags={"source": "demo"}` |
+| `get_openai_client(agent_name=...)` raises `ValueError` | Construct `AIProjectClient(..., allow_preview=True)` |
+| State store works locally, but isolation doesn't | Local runs use a fallback store; test Lab 5 deployed |
+| `409 compute_not_ready` on a lifecycle PATCH | Compute isn't running; invoke once first |
+| `session_quota_exceeded` / `regional_session_quota_exceeded` (429) | You hit the 1,000/2,000 concurrent-session cap |
+| `subnet_exhausted` (429) | Delegated subnet too small: `/24` recommended, `/27` minimum |
+| Agent works, then loses storage access after publishing | Publishing mints a **new** identity; reassign every role |
+| Memory snapshots demo behaves oddly | It's preview, and `$HOME` doesn't survive suspend; don't demo it |
+
+Sources and running order: see [Hands-On-Lab.md](Hands-On-Lab.md).

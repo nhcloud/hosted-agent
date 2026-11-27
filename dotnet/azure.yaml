@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json
+
+requiredVersions:
+  azd: '>=1.36.0'
+  extensions:
+    azure.ai.agents: '>=1.0.0-beta.19'   # beta.19+ needed for idleTimeoutSeconds > 3600
+name: hosted-agent-dotnet
+services:
+  ai-project:
+    host: azure.ai.project
+    deployments:
+      - name: gpt-5.4-mini
+        model:
+          format: OpenAI
+          name: gpt-5.4-mini
+          version: '2026-03-17'
+        sku:
+          name: GlobalStandard
+          capacity: 10
+  hosted-agent-dotnet:
+    host: azure.ai.agent
+    project: HostedAgent
+    language: csharp
+    codeConfiguration:            # code-only deploy: *.csproj at the project root, remote build
+      runtime: dotnet_10
+      entryPoint: hosted-agent.dll
+    docker:
+      path: Dockerfile
+      remoteBuild: true
+    uses:
+      - ai-project
+    kind: hosted
+    name: hosted-agent-dotnet
+    description: Agent Framework (.NET) hosted agent demo - sessions, $HOME, state store, toolbox.
+    protocols:
+      - protocol: responses
+        version: 2.0.0
+    env:
+      AZURE_AI_MODEL_DEPLOYMENT_NAME: ${AZURE_AI_MODEL_DEPLOYMENT_NAME}
+      # Lab 6: uncomment after `azd env set TOOLBOX_NAME <toolbox-name>`
+      # TOOLBOX_NAME: ${TOOLBOX_NAME}
+    container:
+      resources:                  # Lab 4: right-size from evidence -> new version
+        cpu: '0.5'
+        memory: 1Gi
+    # Lab 4: idle timeout is the cost dial. Default 900s (15 min), max 14400s (4 h).
+    # sessionConfiguration:
+    #   idleTimeoutSeconds: 14400
+infra:
+  provider: microsoft.foundry

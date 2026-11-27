@@ -1,0 +1,14 @@
+# secrets / local config
+.env
+.azure/
+
+# python
+.venv/
+__pycache__/
+*.pyc
+
+# .NET
+bin/
+obj/
+*.user
+.vs/

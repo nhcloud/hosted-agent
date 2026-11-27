@@ -1,0 +1,12 @@
+[project]
+name = "hosted-agent-py"
+version = "0.1.0"
+description = "Foundry Hosted Agent demo built with Microsoft Agent Framework."
+requires-python = ">=3.13"
+dependencies = [
+    "agent-framework-foundry==1.16.2",
+    "agent-framework-foundry-hosting==1.0.0b261112",
+    "azure-ai-agentserver-core==2.3.0",
+    "azure-identity>=1.27.0",
+    "python-dotenv>=1.2.4",
+]

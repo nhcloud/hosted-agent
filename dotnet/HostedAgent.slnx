@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="HostedAgent/HostedAgent.csproj" />
+  <Project Path="Client/HostedAgent.Client.csproj" />
+</Solution>

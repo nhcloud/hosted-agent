@@ -1,0 +1,427 @@
+# Hands-on lab (.NET) — From Container to Conversation
+
+The .NET track for the Foundry Hosted Agents labs. The Python developer track is in [Hands-On-Lab-Python.md](Hands-On-Lab-Python.md).
+
+Seven labs: about 2 hours the first time, about 25 minutes once you know them. Labs 1–4 are the core; 5–7 are optional depth.
+
+| | |
+|---|---|
+| Your agent | [dotnet/HostedAgent/Program.cs](../dotnet/HostedAgent/Program.cs) |
+| Your lab CLI | [dotnet/Client/Program.cs](../dotnet/Client/Program.cs) |
+| Your azd project | [dotnet/azure.yaml](../dotnet/azure.yaml) |
+| Solution | `dotnet/HostedAgent.slnx` |
+| Agent name | `hosted-agent-dotnet` |
+| Runtime | .NET 10 (`dotnet_10`); builds with the .NET 10 or 11 SDK |
+| Framework | Microsoft Agent Framework: `Microsoft.Agents.AI.Foundry.Hosting 1.28.0-preview.261106.1` |
+| Management SDK | Client: `Azure.AI.Projects 3.0.0`, `Azure.AI.Extensions.OpenAI 3.0.0`. The agent uses the `Azure.AI.Projects 3.0.0-beta.5` that Agent Framework brings; don't pin it (see Known traps) |
+
+All paths below are relative to the repo root. Commands were checked against Microsoft Learn and the SDKs on 26 Nov 2026.
+
+---
+
+## Lab 0 — Set up once (30 min, do this days before)
+
+**Tools**
+
+```bash
+# Foundry Dev Pack installs azd + az
+azd version        # must be >= 1.36.0 (the quickstart prose says 1.27.1; trust the higher number)
+az version         # >= 2.80
+dotnet --version   # 10.x or 11.x SDK
+```
+
+> The agent targets `net10.0` because Foundry's hosted code runtime is `dotnet_10`. A .NET 11 SDK builds it fine; you need the .NET 10 runtime to run it locally.
+
+**Authenticate both CLIs.** Skipping one is the #1 cause of a confusing failure later:
+
+```bash
+azd auth login
+az login
+```
+
+**Azure prerequisites**
+
+- An existing Foundry project → you need **Foundry Project Manager** at project scope.
+- Creating a new project → you need **Owner** at resource group scope.
+- A deployed chat model in that project. `dotnet/azure.yaml` deploys `gpt-5.4-mini`.
+- Application Insights connected to the project.
+- For local runs, your own identity needs **Foundry User** on the project so `DefaultAzureCredential` can call the model.
+
+> **No credentials in `.env` by default.** `DefaultAzureCredential` signs in as you via `az login` / `azd auth login` locally. Hosted, the agent signs in as its own Entra agent identity. For CI or headless use, set `AZURE_TENANT_ID` / `AZURE_CLIENT_ID` / `AZURE_CLIENT_SECRET` (a service principal) in the **client's** `.env`. Never put them in `azure.yaml`.
+
+> **Role rename:** Foundry User / Owner / Account Owner / Project Manager were formerly Azure AI User / Owner / Account Owner / Project Manager. Role IDs didn't change.
+
+**Build once**
+
+```bash
+cd dotnet
+dotnet build HostedAgent.slnx      # restores Agent Framework + Azure.AI.Projects 3.0.0
+```
+
+**Region.** Concurrent-session quota is 2,000 in Canada Central, East US 2, Japan East, North Central US, South Africa North, Southeast Asia and Sweden Central, and 1,000 everywhere else.
+
+---
+
+## Lab 1 — Run an agent locally (10 min)
+
+The goal: prove the container contract before any cloud is involved.
+
+### 1a. Create the project (optional — the repo already has it)
+
+To show scaffolding from scratch, run this in an empty folder:
+
+```bash
+mkdir foundry-lab-dotnet && cd foundry-lab-dotnet
+
+azd ai agent init \
+  --template "https://github.com/microsoft-foundry/foundry-samples/blob/main/samples/csharp/hosted-agents/agent-framework/hello-world/azure.yaml" \
+  --deploy-mode code \
+  --src .
+```
+
+Note that the template URL is a **blob link to `azure.yaml`**, not the repo root. For code deploy, the `*.csproj` must sit at the root of the agent's source folder.
+
+### 1b. Configure
+
+```bash
+cd dotnet/HostedAgent
+cp .env.example .env     # set FOUNDRY_PROJECT_ENDPOINT and AZURE_AI_MODEL_DEPLOYMENT_NAME
+```
+
+`DotNetEnv` loads `.env` at startup; real environment variables win.
+
+### 1c. Run
+
+Quickest: use the start script (`start.cmd` on Windows, `./start.sh` on macOS/Linux/Git Bash). On first run it creates `.env` from `.env.example` and stops so you can fill it in.
+
+```bash
+cd dotnet
+start.cmd              # agent + client: starts the agent in a new window, waits for /readiness,
+                       # then opens an interactive chat against http://localhost:8088.
+                       # Type 'exit' to quit; the agent is stopped for you.
+start.cmd agent        # agent only (then use curl, below)
+start.cmd agent azd    # agent only, via `azd ai agent run` (Agent Inspector)
+start.cmd client       # client only: chat with the DEPLOYED agent (after Lab 2)
+```
+
+In the chat, try "Remember that my favourite colour is teal." then "Where are you running?".
+
+With azd:
+
+```bash
+cd dotnet
+azd ai agent run
+```
+
+This builds the project, starts the app and opens the **Agent Inspector**.
+
+Or directly:
+
+```bash
+cd dotnet/HostedAgent
+dotnet run
+```
+
+Either way the agent listens on `http://localhost:8088/`. The lines that make it a hosted agent are:
+
+```csharp
+var builder = AgentHost.CreateBuilder(args);          // Kestrel on 8088, GET /readiness, OpenTelemetry
+builder.Services.AddFoundryResponses(agent);           // agent = AIProjectClient.AsAIAgent(...)
+builder.RegisterProtocol("responses", e => e.MapFoundryResponses());   // POST /responses
+builder.Build().Run();
+```
+
+### 1d. Prove the contract by hand
+
+In a second terminal:
+
+```bash
+curl -sS -H "Content-Type: application/json" -X POST http://localhost:8088/responses \
+  -d '{"input": "Write a haiku about deploying cloud applications.", "stream": false}'
+
+curl -sS http://localhost:8088/readiness
+```
+
+PowerShell users: use `curl.exe` (not the `curl` alias), or use `Invoke-RestMethod`.
+
+**What to say:** this is the whole container contract: port 8088, a `/responses` route, and a `/readiness` route the protocol library gives you for free. There's nothing Foundry-specific in the code yet.
+
+**If it fails:** "Connection refused" means something else owns 8088. Check with `netstat -ano | findstr 8088`, or on macOS/Linux `lsof -i :8088`.
+
+---
+
+## Lab 2 — Deploy and invoke (10 min)
+
+```bash
+cd dotnet
+azd provision
+azd deploy
+azd ai agent invoke "Write a haiku about deploying cloud applications."
+```
+
+`azd deploy` zips the source (`HostedAgent.csproj`, `Program.cs`), uploads it, and Foundry builds the image remotely with `remoteBuild: true`. There's no local Docker and no ACR push.
+
+Watch it come up:
+
+```bash
+azd ai agent show --output table
+azd ai agent monitor --follow
+```
+
+**Call it from code:**
+
+```bash
+cd dotnet/Client
+cp .env.example .env     # set FOUNDRY_PROJECT_ENDPOINT; AGENT_NAME is already hosted-agent-dotnet
+dotnet run -- invoke "Hello from .NET"
+```
+
+Or from `dotnet/` with the start script (creates `.env` on first run). Every client command in Labs 3 and 7 works the same way:
+
+```bash
+cd dotnet
+start.cmd client                                 # interactive chat; prints its session id
+start.cmd client invoke "Hello from .NET"        # macOS/Linux/Git Bash: ./start.sh client ...
+start.cmd client sessions
+```
+
+Under the hood:
+
+```csharp
+var project = new AIProjectClient(endpoint, new DefaultAzureCredential());
+ResponsesClient responses = project.ProjectOpenAIClient
+    .GetProjectResponsesClientForAgentEndpoint("hosted-agent-dotnet");   // preview: AAIP002
+var options = new CreateResponseOptions { InputItems = { ResponseItem.CreateUserMessageItem("Hello from .NET") } };
+ResponseResult result = await responses.CreateResponseAsync(options);
+Console.WriteLine(result.GetOutputText());
+```
+
+**What to say:** the same code that ran on 8088 locally is now behind a dedicated endpoint with its own Entra identity. You didn't write a Dockerfile, a Bicep template, or an auth handler.
+
+**Practice the pause.** Provisioning takes 2–5 minutes. Pre-provision and re-run `azd deploy` live (that part is fast).
+
+---
+
+## Lab 3 — Make sessions visible (8 min) ← *the money demo*
+
+The agent has three tools that make the session visible:
+
+- `save_note` writes to `$HOME`.
+- `read_notes` reads it back.
+- `session_info` reports the hostname and process start time.
+
+```bash
+cd dotnet/Client
+
+# 1. Turn 1 on a named session: saves a note, reports its compute
+dotnet run -- invoke "Remember: the demo password is swordfish. Then tell me where you are running." --session demo-1
+
+# 2. List sessions, then stop this one
+dotnet run -- sessions
+dotnet run -- stop demo-1
+
+# 3. Same session ID again: new hostname/start time, but the note is still there
+dotnet run -- invoke "What do you remember, and where are you running now?" --session demo-1
+
+# 4. Clean up: terminates the sandbox for good
+dotnet run -- delete demo-1
+```
+
+| CLI command | SDK call |
+|---|---|
+| `invoke --session` | `options.SessionId = "demo-1"` on `CreateResponseOptions` (preview: `SCME0001`) |
+| `sessions` | `project.AgentAdministrationClient.GetSessionsAsync(agentName)` |
+| `stop` | `project.AgentAdministrationClient.StopSessionAsync(agentName, sessionId)` |
+| `delete` | `project.AgentAdministrationClient.DeleteSessionAsync(agentName, sessionId)` |
+
+> ⚠ `StopSession` was seen to throw at runtime in `Azure.AI.Projects.Agents 2.1.0-beta.4`. This repo uses **3.0.0**. Rehearse the stop once against your project. If it misbehaves on stage, use the Azure CLI fallback below.
+
+**Fallback with only the Azure CLI (PowerShell):**
+
+```powershell
+$env:FOUNDRY_PROJECT_ENDPOINT = "https://<account>.services.ai.azure.com/api/projects/<project>"
+./scripts/sessions.ps1 list hosted-agent-dotnet
+./scripts/sessions.ps1 stop hosted-agent-dotnet demo-1
+```
+
+(bash: `./scripts/sessions.sh list hosted-agent-dotnet`)
+
+**The point to make out loud:** stop ≠ delete. `:stop` keeps the filesystem and the session can be resumed; `DELETE` terminates the sandbox. Billing stops when compute stops, which is the bridge into the cost conversation.
+
+---
+
+## Lab 4 — Right-size from evidence (7 min)
+
+1. Open the linked Application Insights → **Investigate → Performance**.
+2. Show CPU, available memory, request rate, and average duration.
+3. Compare them against `container.resources` in `dotnet/azure.yaml`.
+4. Change `cpu` / `memory` → `azd deploy` → **new version**. Memory is always 2 GiB per vCPU.
+
+The idle timeout is commented out in `dotnet/azure.yaml`, under the agent service:
+
+```yaml
+sessionConfiguration:
+  idleTimeoutSeconds: 14400   # 4 hours, the maximum. Default is 900 (15 min)
+```
+
+> Values above 3,600 need azd extension 1.0.0-beta.19+ (already required in `azure.yaml`).
+
+If you create versions from code instead (Lab 7), the same setting is `HostedAgentDefinition.SessionConfiguration`.
+
+**What to say:** you're billed for allocation, not utilization, and idle time before suspension is billed too. So the idle timeout is a real money dial: 2 minutes minimises paid idle compute, 4 hours minimises cold starts.
+
+---
+
+## Lab 5 — Durable state (10 min, optional depth)
+
+The answer to "where does my framework checkpoint live when the container dies?" The agent's `save_checkpoint` / `get_checkpoint` tools use the Foundry state store:
+
+```csharp
+using Azure.AI.AgentServer.Core.Storage;
+
+var store = await FoundryStateStore.GetOrCreateAsync(
+    "checkpoints", credential, projectEndpoint, userIsolation: true);
+
+await store.SetItemAsync("thread-42",
+    new Dictionary<string, BinaryData> { ["phase"] = BinaryData.FromObjectAsJson("awaiting-approval") },
+    new Dictionary<string, string> { ["source"] = "demo" },   // tags
+    default,                                                   // ifMatch (ETag)
+    false);                                                    // requireExists
+
+StateStoreItem? item = await store.GetItemAsync("thread-42");  // .Key / .Value / .Etag
+```
+
+Try it against the **deployed** agent:
+
+```bash
+cd dotnet
+azd ai agent invoke "Save a checkpoint for thread-42 with phase awaiting-approval."
+azd ai agent invoke "What is the checkpoint for thread-42?"
+```
+
+Limits worth saying out loud: 1 MB per item, 30-day idle expiry by default, and ETag `If-Match` for read-modify-write (pass the item's `Etag` as `ifMatch`).
+
+> ⚠ **Must run deployed, not local.** Locally, the SDK silently uses a local fallback store with no user isolation, so the demo will behave differently.
+
+---
+
+## Lab 6 — Toolbox (10 min, optional depth)
+
+```bash
+cd dotnet
+azd ai toolbox show <toolbox-name> --output json
+azd env set TOOLBOX_NAME <toolbox-name>
+```
+
+Then either:
+
+- add `TOOLBOX_NAME=<toolbox-name>` to `dotnet/HostedAgent/.env` (local), or
+- uncomment `TOOLBOX_NAME: ${TOOLBOX_NAME}` under `env:` in `dotnet/azure.yaml` (deploy).
+
+Then run:
+
+```bash
+azd ai agent run
+azd ai agent invoke --local "List the tools you can use and briefly describe each one."
+```
+
+That invoke line is a great demo prompt: the agent lists its own tools.
+
+In `Program.cs` the hosting layer connects to the toolbox at startup and injects its tools into every request. Tool calls are brokered by Foundry; the agent doesn't execute them locally.
+
+```csharp
+#pragma warning disable OPENAI001   // Foundry Toolbox hosting APIs are experimental
+
+if (!string.IsNullOrWhiteSpace(toolboxName))
+{
+    builder.Services.AddFoundryToolboxes(credential, toolboxName);
+}
+```
+
+The toolbox MCP endpoint is:
+
+```
+https://<account>.services.ai.azure.com/api/projects/<project>/toolboxes/<toolbox>/mcp?api-version=v1
+```
+
+The agent authenticates with its own Entra identity (scope `https://ai.azure.com/.default`). Downstream API keys live on the project connection, never in agent code. That's the governance point.
+
+Sample: `samples/csharp/hosted-agents/agent-framework/foundry-toolbox-server-side`
+
+---
+
+## Lab 7 — Container-image path (15 min, only if asked)
+
+Labs 1–2 use source deploy. Use this lab if someone asks, "but what about my own base image?"
+
+```bash
+cd dotnet/HostedAgent
+docker build --platform linux/amd64 -t <registry>.azurecr.io/hosted-agent-dotnet:v1 .
+az acr login --name <registry>
+docker push <registry>.azurecr.io/hosted-agent-dotnet:v1
+```
+
+The Dockerfile is a multi-stage build: `sdk:10.0-alpine` → `aspnet:10.0-alpine`, published ReadyToRun for faster cold starts, exposing 8088.
+
+Create a version that points at the image, then poll until it's `active`:
+
+```bash
+cd dotnet/Client
+dotnet run -- create-version <registry>.azurecr.io/hosted-agent-dotnet:v1
+dotnet run -- version <n>
+```
+
+What it runs:
+
+```csharp
+var definition = new HostedAgentDefinition(
+    [new ProtocolVersionRecord(ProjectsAgentProtocol.Responses, "2.0.0")],
+    cpu: "1",
+    memory: "2Gi")
+{
+    ContainerConfiguration = new ContainerConfiguration("<registry>.azurecr.io/hosted-agent-dotnet:v1"),
+};
+definition.EnvironmentVariables["AZURE_AI_MODEL_DEPLOYMENT_NAME"] = "gpt-5.4-mini";
+
+ProjectsAgentVersion created = await project.AgentAdministrationClient.CreateAgentVersionAsync(
+    "hosted-agent-dotnet", new ProjectsAgentVersionCreationOptions(definition));
+```
+
+Two RBAC facts that trip people up:
+
+- **You** need `Container Registry Repository Writer` / `AcrPush` to push.
+- The **project managed identity** needs `Container Registry Repository Reader` to pull.
+
+---
+
+## Before you walk on stage
+
+- [ ] `azd auth login` **and** `az login` both fresh (tokens expire)
+- [ ] Project pre-provisioned, so you only run `azd deploy` live
+- [ ] A **second agent already deployed and warm** as the fallback for Lab 3
+- [ ] `dotnet build HostedAgent.slnx` done beforehand, so the first `dotnet run` isn't slow on stage
+- [ ] `dotnet run -- stop <id>` rehearsed once against your project
+- [ ] Nothing else holding port 8088
+- [ ] `azd down` ready afterwards. **It deletes the whole resource group** if `azd` created the project.
+
+---
+
+## Known traps (.NET)
+
+| Trap | Fix |
+|---|---|
+| `403 ... does not have permissions for .../agents/write` on the first chat | Your identity needs **Foundry User** (formerly Azure AI User) on the Foundry project. Both the Responses call and `AsAIAgent` need `agents/write`, even for a local run |
+| 403 names an object id that isn't your `az login` account | `DefaultAzureCredential` picked another identity first (e.g. a VM managed identity). Set `AZURE_TOKEN_CREDENTIALS=dev` in the agent's `.env` (already in `.env.example`) |
+| Agent fails with `Method not found: ... ResponsesClient.CreateResponseStreamingAsync` | Package version clash. Don't add an explicit `Azure.AI.Projects` reference to the agent project; Agent Framework 1.28-preview needs the `3.0.0-beta.5` / `OpenAI 2.14.0` it brings itself |
+| Quickstart C# sample imports `Azure.AI.Extensions.OpenAI` but never adds the package | `dotnet add package Azure.AI.Extensions.OpenAI` (already in `HostedAgent.Client.csproj`) |
+| Build errors `AAIP002` / `SCME0001` / `OPENAI001` | Preview APIs; suppress with `#pragma warning disable` (done in this repo) |
+| `StopSession` throws | Seen on `2.1.0-beta.4`. The repo uses `3.0.0`; if it still fails, use `scripts/sessions.ps1` |
+| Agent won't run locally: framework not found | Install the .NET 10 runtime; the agent targets `net10.0` even with an 11 SDK |
+| State store works locally, but isolation doesn't | Local runs use a fallback store; test Lab 5 deployed |
+| `409 compute_not_ready` on a lifecycle PATCH | Compute isn't running; invoke once first |
+| `session_quota_exceeded` / `regional_session_quota_exceeded` (429) | You hit the 1,000/2,000 concurrent-session cap |
+| `subnet_exhausted` (429) | Delegated subnet too small: `/24` recommended, `/27` minimum |
+| Agent works, then loses storage access after publishing | Publishing mints a **new** identity; reassign every role |
+| Memory snapshots demo behaves oddly | It's preview, and `$HOME` doesn't survive suspend; don't demo it |
+
+Sources and running order: see [Hands-On-Lab.md](Hands-On-Lab.md).

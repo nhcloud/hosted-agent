@@ -1,0 +1,144 @@
+@echo off
+rem Python track launcher.
+rem   start.cmd                          agent + client: starts the agent in its own window on :8088,
+rem                                      waits for /readiness, then opens an interactive chat against it
+rem   start.cmd agent [azd]              agent only (Lab 1); "azd" uses azd ai agent run (Agent Inspector)
+rem   start.cmd client [command] [args]  client only, against the DEPLOYED agent (Labs 2, 3, 7), e.g.
+rem       start.cmd client                                   interactive chat with the deployed agent
+rem       start.cmd client invoke "Remember that my favourite colour is teal." --session demo-1
+rem       start.cmd client sessions ^| stop ^<id^> ^| delete ^<id^> ^| create-version ^<image^> ^| version ^<n^>
+rem       start.cmd client --local                           chat with an agent already running on :8088
+setlocal
+
+set "ROOT=%~dp0"
+set "AGENT_DIR=%ROOT%hostedagent"
+set "CLIENT_DIR=%ROOT%client"
+set "AGENT_TITLE=hosted-agent-py"
+
+set "MODE=%~1"
+if "%MODE%"=="" goto :both
+if /i "%MODE%"=="agent"  goto :agent
+if /i "%MODE%"=="azd"    goto :agent_azd
+if /i "%MODE%"=="client" goto :client
+if /i "%MODE%"=="help"   goto :usage
+echo Unknown command "%MODE%".
+goto :usage
+
+rem ---------------------------------------------------------------- agent + client
+:both
+call :ensure_env "%AGENT_DIR%"
+if errorlevel 1 exit /b 1
+call :ensure_venv "%AGENT_DIR%"
+if errorlevel 1 exit /b 1
+call :ensure_venv "%CLIENT_DIR%"
+if errorlevel 1 exit /b 1
+
+set "STARTED="
+call :probe
+if "%CODE%"=="200" (
+  echo An agent is already answering on :8088 - using it.
+  goto :chat_local
+)
+
+echo Starting the agent in a new window "%AGENT_TITLE%" ...
+start "%AGENT_TITLE%" cmd /c ""%~f0" agent"
+set "STARTED=1"
+set /a TRIES=0
+:wait
+call :probe
+if "%CODE%"=="200" goto :chat_local
+set /a TRIES+=1
+if %TRIES% geq 90 (
+  echo The agent did not become ready within 3 minutes. Check the "%AGENT_TITLE%" window.
+  goto :stop_agent
+)
+ping -n 3 127.0.0.1 >nul
+goto :wait
+
+:chat_local
+echo Agent is ready on http://localhost:8088
+pushd "%CLIENT_DIR%"
+".venv\Scripts\python.exe" client.py --local chat
+popd
+
+:stop_agent
+if not defined STARTED exit /b 0
+echo Stopping the agent ...
+for /f "tokens=5" %%p in ('netstat -ano ^| findstr /r /c:":8088 .*LISTENING"') do taskkill /PID %%p /T /F >nul 2>&1
+exit /b 0
+
+rem ---------------------------------------------------------------- agent only
+:agent
+if /i "%~2"=="azd" goto :agent_azd
+call :ensure_env "%AGENT_DIR%"
+if errorlevel 1 exit /b 1
+call :ensure_venv "%AGENT_DIR%"
+if errorlevel 1 exit /b 1
+rem Python hosted agents fail without this (also set in azure.yaml and the Dockerfile).
+set "PYTHONNOUSERSITE=1"
+echo Starting hosted-agent-py on http://localhost:8088  (Ctrl+C to stop)
+pushd "%AGENT_DIR%"
+".venv\Scripts\python.exe" main.py
+set "RC=%ERRORLEVEL%"
+popd
+exit /b %RC%
+
+:agent_azd
+pushd "%ROOT%"
+azd ai agent run
+set "RC=%ERRORLEVEL%"
+popd
+exit /b %RC%
+
+rem ---------------------------------------------------------------- client only
+:client
+shift
+set "ARGS="
+:collect
+if "%~1"=="" goto :run_client
+set ARGS=%ARGS% "%~1"
+shift
+goto :collect
+
+:run_client
+call :ensure_env "%CLIENT_DIR%"
+if errorlevel 1 exit /b 1
+call :ensure_venv "%CLIENT_DIR%"
+if errorlevel 1 exit /b 1
+pushd "%CLIENT_DIR%"
+".venv\Scripts\python.exe" client.py %ARGS%
+set "RC=%ERRORLEVEL%"
+popd
+exit /b %RC%
+
+rem ---------------------------------------------------------------- helpers
+:probe
+set "CODE=000"
+for /f %%c in ('curl.exe -s -o NUL -w "%%{http_code}" http://127.0.0.1:8088/readiness 2^>nul') do set "CODE=%%c"
+exit /b 0
+
+:ensure_env
+if exist "%~1\.env" exit /b 0
+copy /y "%~1\.env.example" "%~1\.env" >nul
+echo Created %~1\.env from .env.example.
+echo Fill it in (at least FOUNDRY_PROJECT_ENDPOINT), then run this again.
+exit /b 1
+
+:ensure_venv
+if not exist "%~1\.venv\Scripts\python.exe" (
+  echo Creating virtual environment in %~1\.venv ...
+  python -m venv "%~1\.venv"
+)
+if errorlevel 1 exit /b 1
+"%~1\.venv\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check -r "%~1\requirements.txt"
+exit /b %ERRORLEVEL%
+
+:usage
+echo.
+echo usage: start.cmd [agent [azd] ^| client [command] [args] ^| help]
+echo   start.cmd                       agent (new window) + interactive chat against it
+echo   start.cmd agent                 agent only, on :8088
+echo   start.cmd agent azd             agent only, via azd ai agent run
+echo   start.cmd client                client only: chat with the deployed agent
+echo   start.cmd client sessions       client only: any client.py command (see client\client.py)
+exit /b 1

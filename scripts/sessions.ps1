@@ -1,0 +1,24 @@
+# Lab 3 with nothing but the Azure CLI. Works for either agent (Python or .NET).
+#
+#   $env:FOUNDRY_PROJECT_ENDPOINT = "https://<account>.services.ai.azure.com/api/projects/<project>"
+#   ./scripts/sessions.ps1 list   hosted-agent-dotnet
+#   ./scripts/sessions.ps1 stop   hosted-agent-dotnet <session-id>   # keeps $HOME, resumable
+#   ./scripts/sessions.ps1 delete hosted-agent-dotnet <session-id>   # terminates the sandbox
+param(
+    [Parameter(Mandatory)][ValidateSet('list', 'show', 'stop', 'delete')][string]$Command,
+    [Parameter(Mandatory)][string]$Agent,
+    [string]$SessionId
+)
+$ErrorActionPreference = 'Stop'
+
+if (-not $env:FOUNDRY_PROJECT_ENDPOINT) { throw 'Set FOUNDRY_PROJECT_ENDPOINT to your Foundry project endpoint.' }
+if ($Command -ne 'list' -and -not $SessionId) { throw "$Command needs a session id." }
+
+$base = "$($env:FOUNDRY_PROJECT_ENDPOINT.TrimEnd('/'))/agents/$Agent/endpoint/sessions"
+
+switch ($Command) {
+    'list'   { az rest --method GET    --url "$base`?api-version=v1"                --resource 'https://ai.azure.com' }
+    'show'   { az rest --method GET    --url "$base/$SessionId`?api-version=v1"      --resource 'https://ai.azure.com' }
+    'stop'   { az rest --method POST   --url "$base/$SessionId`:stop?api-version=v1" --resource 'https://ai.azure.com' }
+    'delete' { az rest --method DELETE --url "$base/$SessionId`?api-version=v1"      --resource 'https://ai.azure.com' }
+}
