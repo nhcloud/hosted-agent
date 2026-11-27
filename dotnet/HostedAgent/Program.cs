@@ -74,7 +74,10 @@ AIAgent agent = new AIProjectClient(projectEndpoint, credential)
 
 // AgentHost.CreateBuilder() wires Kestrel on :8088 (or PORT), GET /readiness and OpenTelemetry.
 var builder = AgentHost.CreateBuilder(args);
-builder.Services.AddFoundryResponses(agent);
+// Register on the host builder, not builder.Services: when hosted, Foundry binds response storage
+// and resilient-task storage from one configuration section, and the IServiceCollection overload
+// throws at startup ("cannot be used in a hosted Foundry environment").
+builder.WebApplicationBuilder.AddFoundryResponses(agent);
 
 if (!string.IsNullOrWhiteSpace(toolboxName))
 {

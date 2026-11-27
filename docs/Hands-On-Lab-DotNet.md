@@ -150,7 +150,7 @@ Either way the agent listens on `http://localhost:8088/`. The lines that make it
 
 ```csharp
 var builder = AgentHost.CreateBuilder(args);          // Kestrel on 8088, GET /readiness, OpenTelemetry
-builder.Services.AddFoundryResponses(agent);           // agent = AIProjectClient.AsAIAgent(...)
+builder.WebApplicationBuilder.AddFoundryResponses(agent);   // agent = AIProjectClient.AsAIAgent(...)
 builder.RegisterProtocol("responses", e => e.MapFoundryResponses());   // POST /responses
 builder.Build().Run();
 ```
@@ -433,6 +433,7 @@ Two RBAC facts that trip people up:
 
 | Trap | Fix |
 |---|---|
+| Deployed agent: `session_not_ready` (424); logs show `AddResponsesServer(IServiceCollection) cannot be used in a hosted Foundry environment` | Register on the host builder: `builder.WebApplicationBuilder.AddFoundryResponses(agent)`, not `builder.Services.AddFoundryResponses(agent)`. The services overload works locally and only fails once hosted. Find it with `azd ai agent monitor -s <session-id>` |
 | `azd deploy`: `infrastructure has not been provisioned` | The azd environment isn't bound to a project yet. Set `AZURE_SUBSCRIPTION_ID` and `AZURE_RESOURCE_GROUP` in `HostedAgent/.env`, then `start.cmd azd-env` (or run `azd provision` to create a new project) |
 | `azd-env` warns that the azd env keeps a different `FOUNDRY_PROJECT_ENDPOINT` | An earlier `azd provision` created its own project. To use the one in `.env`: `azd env new <name>`, then `start.cmd azd-env`. Remove the provisioned project with `azd down -e <old-env>` (deletes its resource group) |
 | `azd ai agent run` fails with `Argument is whitespace (Parameter 'model')` | `azure.yaml` passes `${AZURE_AI_MODEL_DEPLOYMENT_NAME}` from the azd environment, which is empty until set. Run `start.cmd azd-env` to copy your `.env` into azd (the agent also falls back to `.env` on its own) |
