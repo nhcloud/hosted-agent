@@ -2,8 +2,8 @@
 //
 //   dotnet run                                       interactive chat with the DEPLOYED agent
 //   dotnet run -- --local                            interactive chat with the LOCAL agent (:8088)
-//   dotnet run -- chat [--session demo-1]            same as the first line, with a fixed session id
-//   dotnet run -- invoke "Remember that my favourite colour is teal." --session demo-1   (Lab 2/3)
+//   dotnet run -- chat [--session demo-session]            same as the first line, with a fixed session id
+//   dotnet run -- invoke "Remember that my favourite colour is teal." --session demo-session   (Lab 2/3)
 //   dotnet run -- sessions                                                              (Lab 3)
 //   dotnet run -- stop   <session-id>                                                   (Lab 3)
 //   dotnet run -- delete <session-id>                                                   (Lab 3)
@@ -42,6 +42,13 @@ AIProjectClient? project = null;
 AIProjectClient Project() => project ??= new AIProjectClient(new Uri(Require("FOUNDRY_PROJECT_ENDPOINT")), new DefaultAzureCredential());
 AgentAdministrationClient Admin() => Project().AgentAdministrationClient;
 
+// Foundry rejects session ids shorter than 8 characters with "invalid_session_id".
+if (session is { Length: < 8 })
+{
+    Console.Error.WriteLine($"Session id '{session}' is too short: use at least 8 characters, e.g. demo-session.");
+    return 1;
+}
+
 if (local && command is not ("chat" or "invoke"))
 {
     Console.Error.WriteLine($"'{command}' manages the deployed agent; drop --local.");
@@ -60,16 +67,47 @@ switch (command)
         break;
 
     case "invoke" when rest.Count > 1:
-        ResponseResult response = await AskAsync(CreateResponsesClient(), rest[1], session, previousResponseId: null);
-        Console.WriteLine(Describe(response));
-        Console.WriteLine($"\n[response id: {response.Id}{(session is null ? "" : $", session: {session}")}]");
+        try
+        {
+            ResponseResult response = await AskAsync(CreateResponsesClient(), rest[1], session, previousResponseId: null);
+            Console.WriteLine(Describe(response));
+            Console.WriteLine($"\n[response id: {response.Id}{(session is null ? "" : $", session: {session}")}]");
+        }
+        catch (Exception ex) when (ex is ClientResultException or HttpRequestException)
+        {
+            Console.Error.WriteLine($"[error] {ex.Message}");
+            return 1;
+        }
         break;
 
     case "sessions":
-        Console.WriteLine($"{"SESSION ID",-40} {"STATUS",-10} {"VERSION",-10} {"LAST ACCESSED (UTC)",-22} STOPPED (UTC)");
-        await foreach (ProjectAgentSession s in Admin().GetSessionsAsync(agentName))
+        // The service answers has_more=false even when more pages exist, and the .NET SDK stops there.
+        // Page explicitly with `after` until a page adds nothing (what the Python SDK does).
+        var seen = new Dictionary<string, ProjectAgentSession>();
+        string? after = null;
+        while (true)
         {
-            Console.WriteLine($"{s.AgentSessionId,-40} {s.Status,-10} {s.VersionIndicator,-10} {s.LastAccessedOn,-22:u} {s.StoppedOn:u}");
+            int added = 0;
+            string? last = null;
+            await foreach (ProjectAgentSession s in Admin().GetSessionsAsync(agentName, after: after))
+            {
+                if (seen.TryAdd(s.AgentSessionId, s))
+                {
+                    added++;
+                }
+                last = s.AgentSessionId;
+            }
+            if (added == 0 || last is null)
+            {
+                break;
+            }
+            after = last;
+        }
+        Console.WriteLine($"{"SESSION ID",-66} {"STATUS",-8} {"VERSION",-8} {"LAST ACCESSED (UTC)",-21} STOPPED (UTC)");
+        foreach (ProjectAgentSession s in seen.Values.OrderByDescending(s => s.LastAccessedOn))
+        {
+            var version = (s.VersionIndicator as VersionReferenceIndicator)?.AgentVersion ?? "-";
+            Console.WriteLine($"{s.AgentSessionId,-66} {s.Status,-8} {version,-8} {s.LastAccessedOn,-21:u} {s.StoppedOn:u}");
         }
         break;
 

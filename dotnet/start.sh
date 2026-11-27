@@ -6,7 +6,7 @@
 #   ./start.sh azd-env                  copy the agent .env settings into an azd environment (no provisioning)
 #   ./start.sh client [command] [args]  client only, against the DEPLOYED agent (Labs 2, 3, 7), e.g.
 #       ./start.sh client                                   interactive chat with the deployed agent
-#       ./start.sh client invoke "Remember that my favourite colour is teal." --session demo-1
+#       ./start.sh client invoke "Remember that my favourite colour is teal." --session demo-session
 #       ./start.sh client sessions | stop <id> | delete <id> | create-version <image> | version <n>
 #       ./start.sh client --local                           chat with an agent already running on :8088
 set -euo pipefail

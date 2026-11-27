@@ -235,28 +235,28 @@ The agent has three tools that make the session visible:
 
 - `save_note` writes to `$HOME`.
 - `read_notes` reads it back.
-- `session_info` reports the hostname and process start time.
+- `session_info` reports the process start time (plus hostname and session id). The start time is the tell: it changes when a resumed session lands on new compute. The hostname is a fixed sandbox name, so don't rely on it.
 
 ```bash
 cd python/client
 
 # 1. Turn 1 on a named session: saves a note, reports its compute
-python client.py invoke "Remember: the demo password is swordfish. Then tell me where you are running." --session demo-1
+python client.py invoke "Remember: the demo password is swordfish. Then tell me where you are running." --session demo-session
 
 # 2. List sessions, then stop this one
 python client.py sessions
-python client.py stop demo-1
+python client.py stop demo-session
 
-# 3. Same session ID again: new hostname/start time, but the note is still there
-python client.py invoke "What do you remember, and where are you running now?" --session demo-1
+# 3. Same session ID again: new process start time, but the note is still there
+python client.py invoke "What do you remember, and where are you running now?" --session demo-session
 
 # 4. Clean up: terminates the sandbox for good
-python client.py delete demo-1
+python client.py delete demo-session
 ```
 
 | CLI command | SDK call |
 |---|---|
-| `invoke --session` | `openai.responses.create(input=..., extra_body={"agent_session_id": "demo-1"})` |
+| `invoke --session` | `openai.responses.create(input=..., extra_body={"agent_session_id": "demo-session"})` |
 | `sessions` | `project.agents.list_sessions(agent_name)` |
 | `stop` | `project.agents.stop_session(agent_name, session_id)` |
 | `delete` | `project.agents.delete_session(agent_name, session_id)` |
@@ -266,7 +266,7 @@ python client.py delete demo-1
 ```bash
 export FOUNDRY_PROJECT_ENDPOINT="https://<account>.services.ai.azure.com/api/projects/<project>"
 ./scripts/sessions.sh list hosted-agent-py
-./scripts/sessions.sh stop hosted-agent-py demo-1
+./scripts/sessions.sh stop hosted-agent-py demo-session
 ```
 
 **Key takeaway:** stop ≠ delete. `:stop` keeps the filesystem and the session can be resumed; `DELETE` terminates the sandbox. Billing stops when compute stops. Lab 4 builds on that.

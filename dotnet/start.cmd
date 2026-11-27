@@ -6,7 +6,7 @@ rem   start.cmd agent [azd]              agent only (Lab 1); "azd" uses azd ai a
 rem   start.cmd azd-env                  copy the agent .env settings into an azd environment (no provisioning)
 rem   start.cmd client [command] [args]  client only, against the DEPLOYED agent (Labs 2, 3, 7), e.g.
 rem       start.cmd client                                   interactive chat with the deployed agent
-rem       start.cmd client invoke "Remember that my favourite colour is teal." --session demo-1
+rem       start.cmd client invoke "Remember that my favourite colour is teal." --session demo-session
 rem       start.cmd client sessions ^| stop ^<id^> ^| delete ^<id^> ^| create-version ^<image^> ^| version ^<n^>
 rem       start.cmd client --local                           chat with an agent already running on :8088
 setlocal

@@ -234,28 +234,28 @@ The agent has three tools that make the session visible:
 
 - `save_note` writes to `$HOME`.
 - `read_notes` reads it back.
-- `session_info` reports the hostname and process start time.
+- `session_info` reports the process start time (plus hostname and session id). The start time is the tell: it changes when a resumed session lands on new compute. The hostname is a fixed sandbox name, so don't rely on it.
 
 ```bash
 cd dotnet/Client
 
 # 1. Turn 1 on a named session: saves a note, reports its compute
-dotnet run -- invoke "Remember: the demo password is swordfish. Then tell me where you are running." --session demo-1
+dotnet run -- invoke "Remember: the demo password is swordfish. Then tell me where you are running." --session demo-session
 
 # 2. List sessions, then stop this one
 dotnet run -- sessions
-dotnet run -- stop demo-1
+dotnet run -- stop demo-session
 
-# 3. Same session ID again: new hostname/start time, but the note is still there
-dotnet run -- invoke "What do you remember, and where are you running now?" --session demo-1
+# 3. Same session ID again: new process start time, but the note is still there
+dotnet run -- invoke "What do you remember, and where are you running now?" --session demo-session
 
 # 4. Clean up: terminates the sandbox for good
-dotnet run -- delete demo-1
+dotnet run -- delete demo-session
 ```
 
 | CLI command | SDK call |
 |---|---|
-| `invoke --session` | `options.SessionId = "demo-1"` on `CreateResponseOptions` (preview: `SCME0001`) |
+| `invoke --session` | `options.SessionId = "demo-session"` on `CreateResponseOptions` (preview: `SCME0001`) |
 | `sessions` | `project.AgentAdministrationClient.GetSessionsAsync(agentName)` |
 | `stop` | `project.AgentAdministrationClient.StopSessionAsync(agentName, sessionId)` |
 | `delete` | `project.AgentAdministrationClient.DeleteSessionAsync(agentName, sessionId)` |
@@ -267,7 +267,7 @@ dotnet run -- delete demo-1
 ```powershell
 $env:FOUNDRY_PROJECT_ENDPOINT = "https://<account>.services.ai.azure.com/api/projects/<project>"
 ./scripts/sessions.ps1 list hosted-agent-dotnet
-./scripts/sessions.ps1 stop hosted-agent-dotnet demo-1
+./scripts/sessions.ps1 stop hosted-agent-dotnet demo-session
 ```
 
 (bash: `./scripts/sessions.sh list hosted-agent-dotnet`)

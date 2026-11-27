@@ -3,7 +3,7 @@
 // What this demonstrates (maps to docs/Hands-On-Lab.md):
 //   Lab 1  The container contract: AgentHost gives you :8088, POST /responses and GET /readiness.
 //   Lab 3  Session state: save_note / read_notes write to $HOME, which survives stop -> resume.
-//          session_info shows the hostname + process start time, so you can SEE new compute
+//          session_info shows the process start time, so you can SEE new compute
 //          come up while the notes file is still there.
 //   Lab 5  Durable state: save_checkpoint / get_checkpoint use the Foundry state store
 //          (outlives the session entirely). Run deployed for per-user isolation.
@@ -58,7 +58,7 @@ AIAgent agent = new AIProjectClient(projectEndpoint, credential)
             - When the user asks you to remember or note something, call save_note.
             - When asked what you remember, or anything about the user or what they told you before
               (preferences, names, facts), call read_notes first: earlier turns may not be in context.
-            - When asked where/how you are running, call session_info.
+            - When asked where/how you are running, call session_info and always include the process start time.
             - For workflow checkpoints (phase/progress of a job), use save_checkpoint / get_checkpoint.
             If toolbox tools are available, list and use them when relevant.
             """,

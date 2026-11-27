@@ -29,7 +29,7 @@ The agent's tools are chosen to make the platform's behavior visible:
 | Tool | Shows |
 |---|---|
 | `save_note` / `read_notes` | Writes to `$HOME`, which survives a session **stop → resume** |
-| `session_info` | Hostname and process start time change after a resume, so you can see that the compute is new |
+| `session_info` | The process start time changes after a resume, so you can see that the compute is new |
 | `save_checkpoint` / `get_checkpoint` | Foundry durable **state store**, which outlives the session |
 | Toolbox tools (when `TOOLBOX_NAME` is set) | One governed MCP endpoint |
 

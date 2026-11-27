@@ -2,8 +2,8 @@
 
   python client.py                                    interactive chat with the DEPLOYED agent
   python client.py --local                            interactive chat with the LOCAL agent (:8088)
-  python client.py chat [--session demo-1]            same as the first line, with a fixed session id
-  python client.py invoke "Remember that my favourite colour is teal." --session demo-1   (Lab 2/3)
+  python client.py chat [--session demo-session]            same as the first line, with a fixed session id
+  python client.py invoke "Remember that my favourite colour is teal." --session demo-session   (Lab 2/3)
   python client.py sessions                                                            (Lab 3)
   python client.py stop   <session-id>                                                 (Lab 3)
   python client.py delete <session-id>                                                 (Lab 3)
@@ -99,9 +99,13 @@ def chat(openai: OpenAI, target: str, session: str | None) -> None:
 
 
 def sessions(project: AIProjectClient, agent: str) -> None:
-    print(f"{'SESSION ID':<40} {'STATUS':<10} {'VERSION':<10} {'LAST ACCESSED':<26} STOPPED")
-    for s in project.agents.list_sessions(agent):
-        print(f"{s.agent_session_id:<40} {str(s.status):<10} {str(s.version_indicator):<10} "
+    # The SDK pages with `after` until a page is empty, so this returns every session.
+    seen = {s.agent_session_id: s for s in project.agents.list_sessions(agent)}
+    print(f"{'SESSION ID':<66} {'STATUS':<8} {'VERSION':<8} {'LAST ACCESSED':<26} STOPPED")
+    for s in sorted(seen.values(), key=lambda s: str(s.last_accessed_at), reverse=True):
+        version = getattr(s.version_indicator, "agent_version", None) or "-"
+        status = str(getattr(s.status, "value", s.status))
+        print(f"{s.agent_session_id:<66} {status:<8} {version:<8} "
               f"{str(s.last_accessed_at):<26} {s.stopped_at or ''}")
 
 
@@ -149,11 +153,17 @@ def main() -> None:
     args = parser.parse_args()
     cmd = args.cmd or "chat"
     session = getattr(args, "session", None)
+    # Foundry rejects session ids shorter than 8 characters with "invalid_session_id".
+    if session is not None and len(session) < 8:
+        parser.error(f"session id '{session}' is too short: use at least 8 characters, e.g. demo-session.")
 
     if cmd in ("chat", "invoke"):
         openai = responses_client(args.agent, args.local)
         if cmd == "invoke":
-            invoke(openai, args.text, session)
+            try:
+                invoke(openai, args.text, session)
+            except Exception as err:  # one readable line instead of a traceback
+                raise SystemExit(f"[error] {err}")
         else:
             # Deployed: pin a session id so you can list/stop it from another terminal (Lab 3).
             if not args.local and not session:

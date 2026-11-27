@@ -13,7 +13,16 @@ agent="${2:?agent name required}"
 base="${FOUNDRY_PROJECT_ENDPOINT%/}/agents/${agent}/endpoint/sessions"
 
 case "$cmd" in
-  list)   az rest --method GET    --url "${base}?api-version=v1"         --resource "https://ai.azure.com" ;;
+  list)
+    # The service reports has_more=false even when there are more pages, so keep asking with
+    # `after` until a page is empty. Prints one line per session: id, status, version.
+    after=""
+    while :; do
+      page="$(az rest --method GET --url "$base" --resource "https://ai.azure.com"         --uri-parameters api-version=v1 ${after:+after=$after}         --query "data[].[agent_session_id, status, version_indicator.agent_version]" -o tsv)"
+      [[ -z "$page" ]] && break
+      echo "$page"
+      after="$(tail -n1 <<<"$page" | cut -f1)"
+    done ;;
   show)   az rest --method GET    --url "${base}/${3:?session id}?api-version=v1"      --resource "https://ai.azure.com" ;;
   stop)   az rest --method POST   --url "${base}/${3:?session id}:stop?api-version=v1" --resource "https://ai.azure.com" ;;
   delete) az rest --method DELETE --url "${base}/${3:?session id}?api-version=v1"      --resource "https://ai.azure.com" ;;
