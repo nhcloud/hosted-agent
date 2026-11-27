@@ -73,6 +73,6 @@ dotnet/
 scripts/sessions.{sh,ps1}     session list / stop / delete with az rest only
 ```
 
-## Author
+## Stay connected
 
-**Udaiappa Ramachandran (Udai)**. Questions, feedback or want to connect? Find me on [LinkedIn](https://www.linkedin.com/in/udair).
+**Udaiappa Ramachandran (Udai)**. Questions or feedback? Say hi on [LinkedIn](https://www.linkedin.com/in/udair), or find me at [udai.io](https://udai.io) and [uvons.com](https://uvons.com).
