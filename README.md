@@ -72,3 +72,7 @@ dotnet/
   Client/                     lab CLI (HostedAgent.Client.csproj): same commands as the Python one
 scripts/sessions.{sh,ps1}     session list / stop / delete with az rest only
 ```
+
+## Author
+
+**Udaiappa Ramachandran (Udai)**. Questions, feedback or want to connect? Find me on [LinkedIn](https://www.linkedin.com/in/udair).
