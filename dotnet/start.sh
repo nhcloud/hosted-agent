@@ -69,7 +69,8 @@ sync_azd_env() {
         else
           echo "WARNING: azd env keeps $key=$cur" >&2
           echo "         but .env has $key=$value" >&2
-          echo "         azd commands will use the azd value. Make them match, or use a fresh azd environment." >&2
+          echo "         azd commands will use the azd value. To use the .env value instead, start a fresh" >&2
+          echo "         azd environment and run this again:  azd env new <name>  then  ./start.sh azd-env" >&2
         fi ;;
     esac
   done < "$AGENT_DIR/.env"

@@ -439,6 +439,7 @@ Two RBAC facts that trip people up:
 
 | Trap | Fix |
 |---|---|
+| `azd-env` warns that the azd env keeps a different `FOUNDRY_PROJECT_ENDPOINT` | An earlier `azd provision` created its own project. To use the one in `.env`: `azd env new <name>`, then `./start.sh azd-env`. Remove the provisioned project with `azd down -e <old-env>` (deletes its resource group) |
 | `azd ai agent run` fails with KeyError / empty model | `azure.yaml` passes `${AZURE_AI_MODEL_DEPLOYMENT_NAME}` from the azd environment, which is empty until set. Run `./start.sh azd-env` to copy your `.env` into azd (the agent also falls back to `.env` on its own) |
 | PowerShell says `azd` is not recognized after installing | Stale `PATH` in that terminal: reload it with the `$env:Path = ...` line in Lab 0 |
 | `403 ... does not have permissions for .../agents/write` on the first chat | Your identity needs **Foundry User** (formerly Azure AI User) on the Foundry project. Both the Responses call and `AsAIAgent` need `agents/write`, even for a local run |

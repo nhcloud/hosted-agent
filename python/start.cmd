@@ -157,7 +157,8 @@ if "%CUR%"=="%~2" (
 )
 echo WARNING: azd env keeps %~1=%CUR%
 echo          but .env has %~1=%~2
-echo          azd commands will use the azd value. Make them match, or use a fresh azd environment.
+echo          azd commands will use the azd value. To use the .env value instead, start a fresh
+echo          azd environment and run this again:  azd env new ^<name^>  then  start.cmd azd-env
 exit /b 0
 
 rem ---------------------------------------------------------------- helpers
