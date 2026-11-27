@@ -106,6 +106,8 @@ cd dotnet/HostedAgent
 cp .env.example .env     # set FOUNDRY_PROJECT_ENDPOINT and AZURE_AI_MODEL_DEPLOYMENT_NAME
 ```
 
+Also set `AZURE_SUBSCRIPTION_ID` and `AZURE_RESOURCE_GROUP` (where that project lives) if you'll deploy to this existing project in Lab 2. The agent ignores them; `start.cmd azd-env` uses them so `azd deploy` works without `azd provision`.
+
 `DotNetEnv` loads `.env` at startup; real environment variables win.
 
 ### 1c. Run
@@ -222,7 +224,7 @@ Console.WriteLine(result.GetOutputText());
 
 **Key takeaway:** the same code that ran on 8088 locally is now behind a dedicated endpoint with its own Entra identity. You didn't write a Dockerfile, a Bicep template, or an auth handler.
 
-**`azd provision` is optional.** You only need it if you want azd to create the Foundry project and the `gpt-5.4-mini` deployment for you (2–5 minutes the first time). With an existing project, `azd-env` + `azd deploy` is enough. If `azd deploy` asks which project to use, connect it once with `azd ai project add --project-id <project-resource-id>`; note that this writes the endpoint into `azure.yaml`.
+**`azd provision` is optional.** `azd deploy` only needs the azd environment bound to a Foundry project. `start.cmd azd-env` does that for the existing project in your `.env` (from `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP` and `FOUNDRY_PROJECT_ENDPOINT`, via `azd ai project add`; `azure.yaml` is left untouched). Use `azd provision` instead only if you want azd to create a new project and the `gpt-5.4-mini` deployment for you (2–5 minutes, and a new resource group).
 
 ---
 
@@ -431,6 +433,7 @@ Two RBAC facts that trip people up:
 
 | Trap | Fix |
 |---|---|
+| `azd deploy`: `infrastructure has not been provisioned` | The azd environment isn't bound to a project yet. Set `AZURE_SUBSCRIPTION_ID` and `AZURE_RESOURCE_GROUP` in `HostedAgent/.env`, then `start.cmd azd-env` (or run `azd provision` to create a new project) |
 | `azd-env` warns that the azd env keeps a different `FOUNDRY_PROJECT_ENDPOINT` | An earlier `azd provision` created its own project. To use the one in `.env`: `azd env new <name>`, then `start.cmd azd-env`. Remove the provisioned project with `azd down -e <old-env>` (deletes its resource group) |
 | `azd ai agent run` fails with `Argument is whitespace (Parameter 'model')` | `azure.yaml` passes `${AZURE_AI_MODEL_DEPLOYMENT_NAME}` from the azd environment, which is empty until set. Run `start.cmd azd-env` to copy your `.env` into azd (the agent also falls back to `.env` on its own) |
 | PowerShell says `azd` is not recognized after installing | Stale `PATH` in that terminal: reload it with the `$env:Path = ...` line in Lab 0 |

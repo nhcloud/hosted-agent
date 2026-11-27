@@ -80,7 +80,44 @@ sync_azd_env() {
         fi ;;
     esac
   done < "$AGENT_DIR/.env"
-  return 0
+  bind_project
+}
+
+# `azd deploy` refuses to run until the azd environment is bound to a Foundry project, which
+# `azd provision` normally does. For an EXISTING project, bind it with azd's own
+# `azd ai project add --project-id`, built from AZURE_SUBSCRIPTION_ID + AZURE_RESOURCE_GROUP in
+# .env plus the account/project names in FOUNDRY_PROJECT_ENDPOINT. That command also rewrites
+# azure.yaml (adds your endpoint, drops comments), so azure.yaml is restored afterwards.
+bind_project() {
+  azd env get-value AZURE_AI_PROJECT_ID >/dev/null 2>&1 && return 0
+  local sub rg ep acct proj project_id backup rc=0
+  sub="$(env_value AZURE_SUBSCRIPTION_ID)"; rg="$(env_value AZURE_RESOURCE_GROUP)"; ep="$(env_value FOUNDRY_PROJECT_ENDPOINT)"
+  acct="${ep#*://}"; acct="${acct%%.*}"
+  proj="${ep%/}"; proj="${proj##*/projects/}"
+  if [[ -z "$sub" || -z "$rg" || "$sub$rg" == *"<"* || -z "$acct" || -z "$proj" || "$proj" == "$ep" ]]; then
+    echo "Note: \`azd deploy\` needs the project bound first. Set AZURE_SUBSCRIPTION_ID and"
+    echo "      AZURE_RESOURCE_GROUP in $AGENT_DIR/.env and run this again (or run \`azd provision\`)."
+    return 0
+  fi
+  project_id="/subscriptions/$sub/resourceGroups/$rg/providers/Microsoft.CognitiveServices/accounts/$acct/projects/$proj"
+  echo "Binding the azd environment to $project_id"
+  backup="$(mktemp)"; cp azure.yaml "$backup"
+  # MSYS_NO_PATHCONV: stop Git Bash on Windows rewriting "/subscriptions/..." into a file path.
+  MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*" azd ai project add --project-id "$project_id" --no-prompt || rc=$?
+  cp "$backup" azure.yaml; rm -f "$backup"
+  return $rc
+}
+
+# Prints KEY's value from the agent .env (without quotes / CR), or nothing.
+env_value() {
+  local key value
+  while IFS='=' read -r key value || [[ -n "$key" ]]; do
+    key="${key//[$'\r\t ']/}"
+    if [[ "$key" == "$1" ]]; then
+      value="${value%$'\r'}"; value="${value%\"}"; value="${value#\"}"
+      printf '%s' "$value"; return 0
+    fi
+  done < "$AGENT_DIR/.env"
 }
 
 ready() {

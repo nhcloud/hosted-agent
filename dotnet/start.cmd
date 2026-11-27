@@ -137,7 +137,46 @@ if not exist ".azure\config.json" (
   exit /b 1
 )
 for /f "usebackq eol=# tokens=1,* delims==" %%a in ("%AGENT_DIR%\.env") do call :azd_env_set "%%a" "%%b"
+call :bind_project
+set "RC=%ERRORLEVEL%"
 popd
+exit /b %RC%
+
+:bind_project
+rem `azd deploy` refuses to run until the azd environment is bound to a Foundry project, which
+rem `azd provision` normally does. For an EXISTING project, bind it with azd's own
+rem `azd ai project add --project-id`, built from AZURE_SUBSCRIPTION_ID + AZURE_RESOURCE_GROUP in
+rem .env plus the account/project names in FOUNDRY_PROJECT_ENDPOINT. That command also rewrites
+rem azure.yaml (adds your endpoint, drops comments), so azure.yaml is restored afterwards.
+azd env get-value AZURE_AI_PROJECT_ID >nul 2>&1 && exit /b 0
+set "SUB=" & set "RG=" & set "EP="
+for /f "usebackq eol=# tokens=1,* delims==" %%a in ("%AGENT_DIR%\.env") do (
+  if /i "%%a"=="AZURE_SUBSCRIPTION_ID"    set "SUB=%%b"
+  if /i "%%a"=="AZURE_RESOURCE_GROUP"     set "RG=%%b"
+  if /i "%%a"=="FOUNDRY_PROJECT_ENDPOINT" set "EP=%%b"
+)
+if not defined SUB goto :bind_hint
+if not defined RG goto :bind_hint
+echo "%SUB%%RG%" | findstr /c:"<" >nul && goto :bind_hint
+set "EPHOST=" & set "PROJ=" & set "ACCT="
+for /f "tokens=2,5 delims=/" %%x in ("%EP%") do (
+  set "EPHOST=%%x"
+  set "PROJ=%%y"
+)
+for /f "delims=." %%h in ("%EPHOST%") do set "ACCT=%%h"
+if not defined PROJ goto :bind_hint
+set "PROJECT_ID=/subscriptions/%SUB%/resourceGroups/%RG%/providers/Microsoft.CognitiveServices/accounts/%ACCT%/projects/%PROJ%"
+echo Binding the azd environment to %PROJECT_ID%
+copy /y azure.yaml "%TEMP%\azure.yaml.azd-env.bak" >nul
+azd ai project add --project-id "%PROJECT_ID%" --no-prompt
+set "RC=%ERRORLEVEL%"
+copy /y "%TEMP%\azure.yaml.azd-env.bak" azure.yaml >nul
+del "%TEMP%\azure.yaml.azd-env.bak" >nul 2>&1
+exit /b %RC%
+
+:bind_hint
+echo Note: `azd deploy` needs the project bound first. Set AZURE_SUBSCRIPTION_ID and
+echo       AZURE_RESOURCE_GROUP in %AGENT_DIR%\.env and run this again (or run `azd provision`).
 exit /b 0
 
 :azd_env_set
