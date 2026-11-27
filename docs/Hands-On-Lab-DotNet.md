@@ -23,8 +23,26 @@ All paths below are relative to the repo root. Commands were checked against Mic
 
 **Tools**
 
+Install the **Azure Developer CLI (`azd`)**. Full instructions for every platform: [Install azd](https://learn.microsoft.com/en-us/azure/developer/azure-developer-cli/install-azd).
+
 ```bash
-# Foundry Dev Pack installs azd + az
+winget install microsoft.azd                       # Windows
+brew tap azure/azd && brew install azd             # macOS
+curl -fsSL https://aka.ms/install-azd.sh | bash    # Linux
+```
+
+You also need the **Azure CLI (`az`)**: [Install the Azure CLI](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli) (Windows: `winget install -e --id Microsoft.AzureCLI`).
+
+> **PowerShell still says `azd` is not recognized, even after a restart?** Your terminal (often the VS Code integrated terminal) is using a stale, cached `PATH`. Reload it from the system and user settings, then try again:
+>
+> ```powershell
+> $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
+> azd version
+> ```
+
+Then check your versions:
+
+```bash
 azd version        # must be >= 1.36.0 (the quickstart prose says 1.27.1; trust the higher number)
 az version         # >= 2.80
 dotnet --version   # 10.x or 11.x SDK
@@ -55,7 +73,7 @@ az login
 
 ```bash
 cd dotnet
-dotnet build HostedAgent.slnx      # restores Agent Framework + Azure.AI.Projects 3.0.0
+dotnet build HostedAgent.slnx      # restores Agent Framework (agent) + Azure.AI.Projects 3.0.0 (client)
 ```
 
 **Region.** Concurrent-session quota is 2,000 in Canada Central, East US 2, Japan East, North Central US, South Africa North, Southeast Asia and Sweden Central, and 1,000 everywhere else.
@@ -407,6 +425,7 @@ Two RBAC facts that trip people up:
 
 | Trap | Fix |
 |---|---|
+| PowerShell says `azd` is not recognized after installing | Stale `PATH` in that terminal: reload it with the `$env:Path = ...` line in Lab 0 |
 | `403 ... does not have permissions for .../agents/write` on the first chat | Your identity needs **Foundry User** (formerly Azure AI User) on the Foundry project. Both the Responses call and `AsAIAgent` need `agents/write`, even for a local run |
 | 403 names an object id that isn't your `az login` account | `DefaultAzureCredential` picked another identity first (e.g. a VM managed identity). Set `AZURE_TOKEN_CREDENTIALS=dev` in the agent's `.env` (already in `.env.example`) |
 | Agent fails with `Method not found: ... ResponsesClient.CreateResponseStreamingAsync` | Package version clash. Don't add an explicit `Azure.AI.Projects` reference to the agent project; Agent Framework 1.28-preview needs the `3.0.0-beta.5` / `OpenAI 2.14.0` it brings itself |
