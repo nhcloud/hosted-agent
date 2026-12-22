@@ -12,10 +12,10 @@ Seven labs: about 2 hours the first time, about 25 minutes once you know them. L
 | Solution | `dotnet/HostedAgent.slnx` |
 | Agent name | `hosted-agent-dotnet` |
 | Runtime | .NET 10 (`dotnet_10`); builds with the .NET 10 or 11 SDK |
-| Framework | Microsoft Agent Framework: `Microsoft.Agents.AI.Foundry.Hosting 1.28.0-preview.261106.1` |
-| Management SDK | Client: `Azure.AI.Projects 3.0.0`, `Azure.AI.Extensions.OpenAI 3.0.0`. The agent uses the `Azure.AI.Projects 3.0.0-beta.5` that Agent Framework brings; don't pin it (see Known traps) |
+| Framework | Microsoft Agent Framework: `Microsoft.Agents.AI.Foundry`, `.Foundry.Hosting` and `.Foundry.Hosting.Responses`, all `1.29.0-preview.261207.1` |
+| Management SDK | Client: `Azure.AI.Projects 3.1.0`, `Azure.AI.Extensions.OpenAI 3.1.0`. The agent uses the `Azure.AI.Projects` that `Microsoft.Agents.AI.Foundry` brings; don't pin it (see Known traps) |
 
-All paths below are relative to the repo root. Commands were checked against Microsoft Learn and the SDKs on 26 Nov 2026.
+All paths below are relative to the repo root. Commands were checked against Microsoft Learn on 26 Nov 2026; package versions were updated and the code retested on 22 Dec 2026.
 
 ---
 
@@ -73,7 +73,7 @@ az login
 
 ```bash
 cd dotnet
-dotnet build HostedAgent.slnx      # restores Agent Framework (agent) + Azure.AI.Projects 3.0.0 (client)
+dotnet build HostedAgent.slnx      # restores Agent Framework 1.29 (agent) + Azure.AI.Projects 3.1.0 (client)
 ```
 
 **Region.** Concurrent-session quota is 2,000 in Canada Central, East US 2, Japan East, North Central US, South Africa North, Southeast Asia and Sweden Central, and 1,000 everywhere else.
@@ -360,7 +360,7 @@ In `Program.cs` the hosting layer connects to the toolbox at startup and injects
 
 if (!string.IsNullOrWhiteSpace(toolboxName))
 {
-    builder.Services.AddFoundryToolboxes(credential, toolboxName);
+    builder.Services.AddFoundryToolboxService(credential, toolboxName);   // 1.28 name: AddFoundryToolboxes
 }
 ```
 
@@ -440,7 +440,7 @@ Two RBAC facts that trip people up:
 | PowerShell says `azd` is not recognized after installing | Stale `PATH` in that terminal: reload it with the `$env:Path = ...` line in Lab 0 |
 | `403 ... does not have permissions for .../agents/write` on the first chat | Your identity needs **Foundry User** (formerly Azure AI User) on the Foundry project. Both the Responses call and `AsAIAgent` need `agents/write`, even for a local run |
 | 403 names an object id that isn't your `az login` account | `DefaultAzureCredential` picked another identity first (e.g. a VM managed identity). Set `AZURE_TOKEN_CREDENTIALS=dev` in the agent's `.env` (already in `.env.example`) |
-| Agent fails with `Method not found: ... ResponsesClient.CreateResponseStreamingAsync` | Package version clash. Don't add an explicit `Azure.AI.Projects` reference to the agent project; Agent Framework 1.28-preview needs the `3.0.0-beta.5` / `OpenAI 2.14.0` it brings itself |
+| Agent fails with `Method not found: ... ResponsesClient.CreateResponseStreamingAsync` | Package version clash. Don't add an explicit `Azure.AI.Projects` or `OpenAI` reference to the agent project; let `Microsoft.Agents.AI.Foundry` bring the versions it was built against, and keep the three `Microsoft.Agents.AI.Foundry*` packages on the same version |
 | Quickstart C# sample imports `Azure.AI.Extensions.OpenAI` but never adds the package | `dotnet add package Azure.AI.Extensions.OpenAI` (already in `HostedAgent.Client.csproj`) |
 | Build errors `AAIP002` / `SCME0001` / `OPENAI001` | Preview APIs; suppress with `#pragma warning disable` (done in this repo) |
 | `StopSession` throws | Seen on `2.1.0-beta.4`. The repo uses `3.0.0`; if it still fails, use `scripts/sessions.ps1` |

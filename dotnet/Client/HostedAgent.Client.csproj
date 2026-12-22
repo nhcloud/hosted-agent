@@ -10,9 +10,9 @@
 
   <ItemGroup>
     <!-- AIProjectClient, AgentAdministrationClient (sessions, versions) -->
-    <PackageReference Include="Azure.AI.Projects" Version="3.0.0" />
+    <PackageReference Include="Azure.AI.Projects" Version="3.1.0" />
     <!-- ProjectOpenAIClient + CreateResponseOptions.SessionId -->
-    <PackageReference Include="Azure.AI.Extensions.OpenAI" Version="3.0.0" />
+    <PackageReference Include="Azure.AI.Extensions.OpenAI" Version="3.1.0" />
     <PackageReference Include="Azure.Identity" Version="1.21.0" />
     <PackageReference Include="DotNetEnv" Version="3.2.0" />
   </ItemGroup>

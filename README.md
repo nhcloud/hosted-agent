@@ -21,7 +21,7 @@ The same agent is implemented twice, on **Microsoft Agent Framework** (latest re
 | Agent | [python/hostedagent](python/hostedagent/main.py) | [dotnet/HostedAgent](dotnet/HostedAgent/Program.cs) |
 | Lab CLI (chat / invoke / sessions / versions) | [python/client](python/client/client.py) | [dotnet/Client](dotnet/Client/Program.cs) |
 | azd project | [python/azure.yaml](python/azure.yaml) | [dotnet/azure.yaml](dotnet/azure.yaml) |
-| Framework packages | `agent-framework-foundry 1.16.2`, `agent-framework-foundry-hosting 1.0.0b261112`, `azure-ai-projects 2.11.0` | Agent: `Microsoft.Agents.AI.Foundry.Hosting 1.28.0-preview.261106.1` (brings `Azure.AI.Projects 3.0.0-beta.5`). Client: `Azure.AI.Projects 3.0.0` |
+| Framework packages | Agent: `agent-framework-foundry 2.1.0`, `agent-framework-foundry-hosting-responses 1.0.0rc2`. Client: `azure-ai-projects 2.12.1` | Agent: `Microsoft.Agents.AI.Foundry`, `.Foundry.Hosting` and `.Foundry.Hosting.Responses`, all `1.29.0-preview.261207.1`. Client: `Azure.AI.Projects 3.1.0` |
 | Runtime | Python 3.13 (`python_3_13`) | .NET 10 (`dotnet_10`). Builds with the .NET 10 or 11 SDK. |
 
 The agent's tools are chosen to make the platform's behavior visible:

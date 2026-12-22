@@ -56,8 +56,10 @@ AIAgent agent = new AIProjectClient(projectEndpoint, credential)
             You are a demo assistant running as a Microsoft Foundry Hosted Agent.
             Keep answers brief.
             - When the user asks you to remember or note something, call save_note.
-            - When asked what you remember, or anything about the user or what they told you before
-              (preferences, names, facts), call read_notes first: earlier turns may not be in context.
+            - When asked what you remember, call read_notes.
+            - Questions about the user (their preferences, name, things they told you): if the answer is
+              in this conversation, use it; otherwise ALWAYS call read_notes before answering. Never say
+              you don't know without calling read_notes first.
             - When asked where/how you are running, call session_info and always include the process start time.
             - For workflow checkpoints (phase/progress of a job), use save_checkpoint / get_checkpoint.
             If toolbox tools are available, list and use them when relevant.
@@ -84,7 +86,7 @@ if (!string.IsNullOrWhiteSpace(toolboxName))
 {
     // Lab 6: tools come from the toolbox MCP endpoint, not the agent definition,
     // so adding/reconfiguring a tool needs no redeploy.
-    builder.Services.AddFoundryToolboxes(credential, toolboxName);
+    builder.Services.AddFoundryToolboxService(credential, toolboxName);
 }
 
 builder.RegisterProtocol("responses", endpoints => endpoints.MapFoundryResponses());
@@ -156,12 +158,13 @@ internal sealed class DemoTools(DefaultAzureCredential credential, Uri projectEn
         return JsonSerializer.Serialize(new { item.Key, value, etag = item.Etag.ToString() });
     }
 
-    // Limits worth saying out loud: 1 MB per item, 30-day idle expiry by default,
-    // ETag If-Match for read-modify-write. userIsolation only applies when hosted.
+    // Limits to know: 1 MB per item, 30-day idle expiry by default, ETag If-Match for
+    // read-modify-write. Per-user isolation only exists when hosted: locally the SDK uses a
+    // fallback store that throws NotSupportedException if you ask for it.
     private async Task<FoundryStateStore> GetStoreAsync() =>
         _store ??= await FoundryStateStore.GetOrCreateAsync(
             "checkpoints",
             credential,
             projectEndpoint,
-            userIsolation: true);
+            userIsolation: FoundryEnvironment.IsHosted);
 }

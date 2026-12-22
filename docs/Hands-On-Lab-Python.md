@@ -11,10 +11,10 @@ Seven labs: about 2 hours the first time, about 25 minutes once you know them. L
 | Your azd project | [python/azure.yaml](../python/azure.yaml) |
 | Agent name | `hosted-agent-py` |
 | Runtime | Python 3.13 (`python_3_13`) |
-| Framework | Microsoft Agent Framework: `agent-framework-foundry 1.16.2`, `agent-framework-foundry-hosting 1.0.0b261112` |
-| Management SDK | `azure-ai-projects 2.11.0`, `azure-ai-agentserver-core 2.3.0` (state store) |
+| Framework | Microsoft Agent Framework: `agent-framework-foundry 2.1.0`, `agent-framework-foundry-hosting-responses 1.0.0rc2` |
+| Management SDK | `azure-ai-projects 2.12.1`, `azure-ai-agentserver-core 2.4.0` (state store) |
 
-All paths below are relative to the repo root. Commands were checked against Microsoft Learn and the SDKs on 26 Nov 2026.
+All paths below are relative to the repo root. Commands were checked against Microsoft Learn on 26 Nov 2026; package versions were updated and the code retested on 22 Dec 2026.
 
 ---
 
@@ -158,6 +158,8 @@ PYTHONNOUSERSITE=1 python main.py
 Either way the agent listens on `http://localhost:8088/`. The line that makes it a hosted agent is:
 
 ```python
+from agent_framework.foundry import ResponsesHostServer   # from agent-framework-foundry-hosting-responses
+
 ResponsesHostServer(agent).run()   # port 8088, POST /responses, GET /readiness
 ```
 
@@ -348,7 +350,7 @@ The agent answers by listing its own tools, which confirms the toolbox is attach
 In `main.py` the toolbox is one more tool next to the local ones:
 
 ```python
-from agent_framework_foundry_hosting import FoundryToolbox
+from agent_framework.foundry import FoundryToolbox   # Agent Framework 2.x location
 
 if os.environ.get("TOOLBOX_NAME") or os.environ.get("TOOLBOX_ENDPOINT"):
     tools.append(FoundryToolbox(credential))   # resolves FOUNDRY_PROJECT_ENDPOINT + TOOLBOX_NAME
@@ -441,6 +443,7 @@ Two RBAC facts that trip people up:
 
 | Trap | Fix |
 |---|---|
+| `ImportError: cannot import name 'ResponsesHostServer'` (or `FoundryToolbox`) from `agent_framework_foundry_hosting` | Agent Framework 2.x moved them: install `agent-framework-foundry-hosting-responses` and import both from `agent_framework.foundry` |
 | `azd deploy`: `infrastructure has not been provisioned` | The azd environment isn't bound to a project yet. Set `AZURE_SUBSCRIPTION_ID` and `AZURE_RESOURCE_GROUP` in `hostedagent/.env`, then `./start.sh azd-env` (or run `azd provision` to create a new project) |
 | `azd-env` warns that the azd env keeps a different `FOUNDRY_PROJECT_ENDPOINT` | An earlier `azd provision` created its own project. To use the one in `.env`: `azd env new <name>`, then `./start.sh azd-env`. Remove the provisioned project with `azd down -e <old-env>` (deletes its resource group) |
 | `azd ai agent run` fails with KeyError / empty model | `azure.yaml` passes `${AZURE_AI_MODEL_DEPLOYMENT_NAME}` from the azd environment, which is empty until set. Run `./start.sh azd-env` to copy your `.env` into azd (the agent also falls back to `.env` on its own) |

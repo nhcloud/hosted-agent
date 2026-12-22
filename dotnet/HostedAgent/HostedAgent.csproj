@@ -11,13 +11,16 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Microsoft Agent Framework hosting: AgentHost, AddFoundryResponses, MapFoundryResponses, AddFoundryToolboxes -->
-    <PackageReference Include="Microsoft.Agents.AI.Foundry.Hosting" Version="1.28.0-preview.261106.1" />
-    <!-- Do NOT add an explicit Azure.AI.Projects reference here. Agent Framework 1.28.0-preview is
-         compiled against Azure.AI.Projects 3.0.0-beta.5 / OpenAI 2.14.0; pinning Azure.AI.Projects 3.0.0
-         pulls OpenAI 2.15.0 and the agent fails at runtime with
-         "Method not found: ... ResponsesClient.CreateResponseStreamingAsync". Let the hosting package
-         bring AIProjectClient + AsAIAgent at the version it was built with. -->
+    <!-- Microsoft Agent Framework (1.29 split the packages; keep all three on the same version):
+           .Foundry                      AIProjectClient.AsAIAgent (brings Azure.AI.Projects + OpenAI)
+           .Foundry.Hosting              AgentHost, FoundryStateStore, AddFoundryToolboxService
+           .Foundry.Hosting.Responses    AddFoundryResponses, MapFoundryResponses -->
+    <PackageReference Include="Microsoft.Agents.AI.Foundry" Version="1.29.0-preview.261207.1" />
+    <PackageReference Include="Microsoft.Agents.AI.Foundry.Hosting" Version="1.29.0-preview.261207.1" />
+    <PackageReference Include="Microsoft.Agents.AI.Foundry.Hosting.Responses" Version="1.29.0-preview.261207.1" />
+    <!-- Do NOT add an explicit Azure.AI.Projects / OpenAI reference here. Let Microsoft.Agents.AI.Foundry
+         bring the versions it was compiled against; a mismatch fails only at runtime with
+         "Method not found: ... ResponsesClient.CreateResponseStreamingAsync". -->
     <PackageReference Include="Azure.Identity" Version="1.21.0" />
     <!-- .env support for local runs -->
     <PackageReference Include="DotNetEnv" Version="3.2.0" />

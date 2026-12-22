@@ -24,8 +24,9 @@ from pathlib import Path
 from typing import Annotated
 
 from agent_framework import Agent, tool
-from agent_framework.foundry import FoundryChatClient
-from agent_framework_foundry_hosting import FoundryToolbox, ResponsesHostServer
+# Agent Framework 2.x: FoundryToolbox lives in agent-framework-foundry and ResponsesHostServer in
+# agent-framework-foundry-hosting-responses; agent_framework.foundry re-exports both.
+from agent_framework.foundry import FoundryChatClient, FoundryToolbox, ResponsesHostServer
 from azure.ai.agentserver.core.storage import FoundryStateStore
 from azure.identity import DefaultAzureCredential
 from azure.identity.aio import DefaultAzureCredential as AsyncDefaultAzureCredential
@@ -123,8 +124,10 @@ async def get_checkpoint(key: Annotated[str, Field(description="Checkpoint key t
 
 INSTRUCTIONS = """You are a demo assistant running as a Microsoft Foundry Hosted Agent. Keep answers brief.
 - When the user asks you to remember or note something, call save_note.
-- When asked what you remember, or anything about the user or what they told you before
-  (preferences, names, facts), call read_notes first: earlier turns may not be in context.
+- When asked what you remember, call read_notes.
+- Questions about the user (their preferences, name, things they told you): if the answer is
+  in this conversation, use it; otherwise ALWAYS call read_notes before answering. Never say
+  you don't know without calling read_notes first.
 - When asked where/how you are running, call session_info and always include the process start time.
 - For workflow checkpoints (phase/progress of a job), use save_checkpoint / get_checkpoint.
 If toolbox tools are available, list and use them when relevant."""
