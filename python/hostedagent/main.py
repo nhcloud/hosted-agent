@@ -33,6 +33,30 @@ from azure.identity.aio import DefaultAzureCredential as AsyncDefaultAzureCreden
 from dotenv import dotenv_values
 from pydantic import Field
 
+
+def _use_legacy_mcp_handshake() -> None:
+    """Make Agent Framework's MCP client use the classic initialize handshake.
+
+    The Foundry toolbox advertises MCP protocol 2026-07-28, but its tools/list reply omits
+    fields that version requires (cacheScope, resultType, ttlMs). The mcp package picks the
+    newest version by default and then rejects the reply, so no toolbox tool loads.
+    mode="legacy" negotiates 2025-11-25, which the toolbox implements correctly.
+    Remove this once the toolbox's 2026-07-28 replies are fixed.
+    """
+    import dataclasses
+
+    import mcp
+
+    if getattr(mcp.Client, "_legacy_handshake", False):
+        return
+
+    @dataclasses.dataclass
+    class _LegacyHandshakeClient(mcp.Client):
+        mode: str = "legacy"
+        _legacy_handshake = True
+
+    mcp.Client = _LegacyHandshakeClient
+
 # Fill variables from .env without overriding real values. `azd ai agent run` passes the
 # azure.yaml env block through, so an unset azd variable arrives as an EMPTY string;
 # treat empty as unset so .env still wins in that case.
@@ -147,7 +171,12 @@ def main() -> None:
     # Lab 6: FoundryToolbox resolves TOOLBOX_ENDPOINT, or FOUNDRY_PROJECT_ENDPOINT + TOOLBOX_NAME,
     # and authenticates as the agent identity (scope https://ai.azure.com/.default).
     if os.environ.get("TOOLBOX_NAME") or os.environ.get("TOOLBOX_ENDPOINT"):
-        tools.append(FoundryToolbox(credential))
+        _use_legacy_mcp_handshake()
+        # By default FoundryToolbox asks the caller to approve every toolbox call unless the
+        # toolbox sets require_approval per tool. The lab clients don't answer approval requests,
+        # so run toolbox tools without asking, like the .NET agent. Remove approval_mode to
+        # enforce the toolbox's approval policy instead.
+        tools.append(FoundryToolbox(credential, approval_mode="never_require"))
 
     agent = Agent(
         client=client,

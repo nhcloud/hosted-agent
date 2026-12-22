@@ -22,6 +22,10 @@
          bring the versions it was compiled against; a mismatch fails only at runtime with
          "Method not found: ... ResponsesClient.CreateResponseStreamingAsync". -->
     <PackageReference Include="Azure.Identity" Version="1.21.0" />
+    <!-- Lab 6: Agent Framework 1.29 brings ModelContextProtocol 2.4.0, which fails on toolbox tools that
+         return embedded resources (web_search): "Cannot insert the values of 'TypeInfoResolver' ...".
+         2.5.0 fixes it. Remove this pin once Agent Framework depends on 2.5.0 or later. -->
+    <PackageReference Include="ModelContextProtocol" Version="2.5.0" />
     <!-- .env support for local runs -->
     <PackageReference Include="DotNetEnv" Version="3.2.0" />
   </ItemGroup>

@@ -349,9 +349,17 @@ Then run:
 ```bash
 azd ai agent run
 azd ai agent invoke --local "List the tools you can use and briefly describe each one."
+azd ai agent invoke --local "Use tool_search to find every tool in the toolbox and list their names."
 ```
 
-The agent answers by listing its own tools, which confirms the toolbox is attached.
+`--local` only means the agent process runs on your machine. The toolbox itself stays in Foundry: at startup the agent connects to the toolbox's MCP endpoint in your project and pulls its tools from there, so a local run already uses the real toolbox. The same code does the same thing once deployed.
+
+What you'll see depends on the toolbox:
+
+- **Without `toolbox_search`:** the first prompt lists each toolbox tool (for example `web_search`, `code_interpreter`) next to the agent's own tools (`save_note`, `session_info`, ...).
+- **With `toolbox_search`:** the toolbox exposes two generic tools, `tool_search` and `call_tool`, instead of every tool up front. The first prompt then lists those two, and the second prompt shows the actual toolbox tools found through search.
+
+If neither prompt shows any toolbox tools, check that `TOOLBOX_NAME` is set in the `.env` the agent reads, and restart the agent.
 
 In `Program.cs` the hosting layer connects to the toolbox at startup and injects its tools into every request. Tool calls are brokered by Foundry; the agent doesn't execute them locally.
 
@@ -451,5 +459,6 @@ Two RBAC facts that trip people up:
 | `subnet_exhausted` (429) | Delegated subnet too small: `/24` recommended, `/27` minimum |
 | Agent works, then loses storage access after publishing | Publishing mints a **new** identity; reassign every role |
 | Memory snapshots behave oddly | It's preview, and `$HOME` doesn't survive suspend; don't rely on it |
+| Toolbox `web_search` fails: `Cannot insert the values of 'TypeInfoResolver' or 'TypeInfoResolverChain'` | `ModelContextProtocol` 2.4.0 (from Agent Framework 1.29) can't read embedded-resource results; the agent project pins 2.5.0 |
 
 Sources and running order: see [Hands-On-Lab.md](Hands-On-Lab.md).

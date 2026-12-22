@@ -343,9 +343,17 @@ Then run:
 ```bash
 azd ai agent run
 azd ai agent invoke --local "List the tools you can use and briefly describe each one."
+azd ai agent invoke --local "Use tool_search to find every tool in the toolbox and list their names."
 ```
 
-The agent answers by listing its own tools, which confirms the toolbox is attached.
+`--local` only means the agent process runs on your machine. The toolbox itself stays in Foundry: at startup the agent connects to the toolbox's MCP endpoint in your project and pulls its tools from there, so a local run already uses the real toolbox. The same code does the same thing once deployed.
+
+What you'll see depends on the toolbox:
+
+- **Without `toolbox_search`:** the first prompt lists each toolbox tool (for example `web_search`, `code_interpreter`) next to the agent's own tools (`save_note`, `session_info`, ...).
+- **With `toolbox_search`:** the toolbox exposes two generic tools, `tool_search` and `call_tool`, instead of every tool up front. The first prompt then lists those two, and the second prompt shows the actual toolbox tools found through search.
+
+If neither prompt shows any toolbox tools, check that `TOOLBOX_NAME` is set in the `.env` the agent reads, and restart the agent.
 
 In `main.py` the toolbox is one more tool next to the local ones:
 
@@ -353,8 +361,15 @@ In `main.py` the toolbox is one more tool next to the local ones:
 from agent_framework.foundry import FoundryToolbox   # Agent Framework 2.x location
 
 if os.environ.get("TOOLBOX_NAME") or os.environ.get("TOOLBOX_ENDPOINT"):
-    tools.append(FoundryToolbox(credential))   # resolves FOUNDRY_PROJECT_ENDPOINT + TOOLBOX_NAME
+    _use_legacy_mcp_handshake()   # workaround, see below
+    # resolves FOUNDRY_PROJECT_ENDPOINT + TOOLBOX_NAME
+    tools.append(FoundryToolbox(credential, approval_mode="never_require"))
 ```
+
+Two settings in that snippet are there for the lab:
+
+- **`_use_legacy_mcp_handshake()`** works around a toolbox bug (Dec 2026). The toolbox advertises MCP protocol 2026-07-28 but its tool list is missing fields that version requires, so the `mcp` package rejects it and no toolbox tool loads. The helper in `main.py` makes the client use the older 2025-11-25 handshake, which the toolbox handles correctly.
+- **`approval_mode="never_require"`**: without it, `FoundryToolbox` asks the caller to approve each toolbox call unless the toolbox sets `require_approval` per tool. The lab clients don't answer approval requests, so web search would stop there. Remove the setting to enforce the toolbox's approval policy.
 
 The toolbox MCP endpoint is:
 
@@ -460,5 +475,7 @@ Two RBAC facts that trip people up:
 | `subnet_exhausted` (429) | Delegated subnet too small: `/24` recommended, `/27` minimum |
 | Agent works, then loses storage access after publishing | Publishing mints a **new** identity; reassign every role |
 | Memory snapshots behave oddly | It's preview, and `$HOME` doesn't survive suspend; don't rely on it |
+| Toolbox: `ValidationError ... ListToolsResult` (`cacheScope`, `resultType`, `ttlMs` missing) | The toolbox's MCP 2026-07-28 replies are incomplete; keep `_use_legacy_mcp_handshake()` in `main.py` (Lab 6) |
+| Toolbox call returns `mcp_approval_request` and stops | `FoundryToolbox` requires approval by default; pass `approval_mode="never_require"` or set `require_approval` on the toolbox tool |
 
 Sources and running order: see [Hands-On-Lab.md](Hands-On-Lab.md).
