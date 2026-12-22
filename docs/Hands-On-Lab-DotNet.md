@@ -390,6 +390,7 @@ Labs 1–2 use source deploy. Use this lab if someone asks, "but what about my o
 
 ```bash
 cd dotnet/HostedAgent
+# the trailing . is the build context (this folder, which holds the Dockerfile)
 docker build --platform linux/amd64 -t <registry>.azurecr.io/hosted-agent-dotnet:v1 .
 az acr login --name <registry>
 docker push <registry>.azurecr.io/hosted-agent-dotnet:v1
