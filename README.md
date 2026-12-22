@@ -76,4 +76,4 @@ scripts/sessions.{sh,ps1}     session list / stop / delete with az rest only
 
 ## Stay connected
 
-**Udaiappa Ramachandran (Udai)**. Questions or feedback? Say hi on [LinkedIn](https://www.linkedin.com/in/udair), or find me at [udai.io](https://udai.io) and [uvons.com](https://uvons.com).
+**Udaiappa Ramachandran (Udai)**. Questions or feedback? Say hi on [LinkedIn](https://www.linkedin.com/in/udair), or find me at [udai.io](https://udai.io) and [uvons.com](https://uvons.com). For more talks like this one, join the [Nashua User Group on Meetup](https://www.meetup.com/nashuaug).
